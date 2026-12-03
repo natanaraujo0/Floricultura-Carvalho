@@ -211,6 +211,7 @@ main{max-width:1320px;padding:0 3%}
 <section class="section" id="carrinho"><h2>Seu carrinho</h2><p class="subtitle">Confira seu pedido antes de enviar.</p><div class="cart"><h3>Meu pedido ♡</h3><div id="cart-items"><p class="empty">Seu carrinho está vazio.</p></div><p class="note hidden" id="cart-status" role="status"></p><div class="total" id="total">Total: R$ 0,00</div><fieldset class="fulfillment"><legend>Como deseja receber seu pedido?</legend><label><input type="radio" name="delivery-method" value="retirada" onchange="updateFulfillment()" checked> 🏬 Retirar na loja</label><label><input type="radio" name="delivery-method" value="uber" onchange="updateFulfillment()"> 🛵 Entrega por Uber Flash — solicitada pelo cliente</label><div id="pickup-info" class="fulfillment-info">Retirada: Rua Luiz Gonzaga dos Santos, 702 — Maracanaú, CE.</div><div id="delivery-info" class="fulfillment-info hidden"><strong>Entrega por Uber Flash</strong><p>A Floricultura Carvalho não possui entregador próprio. O cliente deverá solicitar e pagar o Uber Flash após a confirmação de que o pedido está pronto para retirada.</p><p><strong>Endereço de coleta:</strong> Rua Luiz Gonzaga dos Santos, 702 — Maracanaú, CE.</p></div></fieldset><div class="cart-actions"><button class="btn outline" onclick="continueShopping()" type="button">← Continuar comprando / Escolher mais produtos</button><button class="btn" id="checkout" disabled onclick="sendWhatsApp()">Finalizar pedido pelo WhatsApp</button></div><p class="note">A disponibilidade, o pagamento e a entrega serão confirmados pelo WhatsApp.</p></div></section>
 </main>
 <footer id="rodape"><h3>Floricultura Carvalho</h3><p>Flores que encantam, gestos que marcam.</p><p>Pedidos e atendimento pelo WhatsApp.</p><p>📍 Rua Luiz Gonzaga dos Santos, 702 — Maracanaú, CE</p><p>© 2026 Floricultura Carvalho</p></footer>
+<script src="assets/catalog-images.js"></script>
 <script> const SUPABASE_URL = "https://fqfdqqbjqmteiteywdpf.supabase.co";
   const SUPABASE_KEY = "sb_publishable_cFc7q5pzu-W_-eofnSEnew_6diosKnQ";
 const whatsapp="5585994307093";
@@ -427,7 +428,24 @@ function searchProducts(value){
   searchTimer=setTimeout(refreshCatalog,300);
 }
 function flowerFallback(name){const svg='<svg xmlns="http://www.w3.org/2000/svg" width="900" height="700" viewBox="0 0 900 700"><rect width="900" height="700" fill="#f8eae7"/><g fill="none" stroke="#b88a44" stroke-width="12" stroke-linecap="round"><path d="M450 510V290M450 400Q350 315 290 360M450 430Q540 350 620 385"/><path d="M450 300C330 240 345 135 420 150C450 65 540 115 510 175C605 135 620 260 515 285C500 335 445 350 450 300Z"/><path d="M450 280C400 220 420 170 465 175C515 190 520 245 450 280Z"/></g><text x="450" y="605" text-anchor="middle" font-family="Georgia,serif" font-size="42" fill="#8c6542">'+name.replace(/&/g,"&amp;").replace(/</g,"&lt;")+'</text></svg>';return 'data:image/svg+xml;charset=UTF-8,'+encodeURIComponent(svg)}
-function imageFallback(img,name){if(img.dataset.fallback)return;img.dataset.fallback='1';img.src=flowerFallback(name)}
+function imageFallback(img,name){
+  const original=img.dataset.originalSrc;
+  if(original){
+    delete img.dataset.originalSrc;
+    img.src=original;
+    return;
+  }
+  if(img.dataset.fallback)return;
+  img.dataset.fallback="1";
+  img.src=flowerFallback(name);
+}
+
+function productImageAttributes(product,variant){
+  const file=product.imageVariants?.[variant];
+  const src=file?"assets/catalog/"+file:product.image;
+  const original=file?' data-original-src="'+escapeHtml(product.imageUrl)+'"':"";
+  return 'src="'+escapeHtml(src)+'" alt="'+escapeHtml(product.name)+'" onerror="imageFallback(this,this.alt)"'+original;
+}
 function currentFeed(){
   return searchFeed||(activeCategory==="Todos"?null:categoryFeed(activeCategory));
 }
@@ -494,7 +512,7 @@ function renderProductCard(p){
   const price=cents===null
     ? '<p class="catalog-price-status">'+priceLabel(cents)+'</p>'
     : '<p class="catalog-price">'+(p.rose?'<small>A partir de</small>':"")+priceLabel(cents)+'</p>';
-  return '<article class="product"><img src="'+escapeHtml(p.image)+'" alt="'+escapeHtml(p.name)+'" onerror="imageFallback(this,this.alt)" loading="lazy" decoding="async"'+id+' onclick="'+open+'"><div class="product-body"><h3><button'+id+' onclick="'+open+'">'+escapeHtml(p.name)+'</button></h3><p>'+escapeHtml(p.description)+'</p>'+price+'<button class="btn"'+id+' onclick="'+open+'">Ver produto</button></div></article>';
+  return '<article class="product"><img '+productImageAttributes(p,"thumb")+' loading="lazy" decoding="async"'+id+' onclick="'+open+'"><div class="product-body"><h3><button'+id+' onclick="'+open+'">'+escapeHtml(p.name)+'</button></h3><p>'+escapeHtml(p.description)+'</p>'+price+'<button class="btn"'+id+' onclick="'+open+'">Ver produto</button></div></article>';
 }
 function openProduct(id){
 const product=productCache.get(id);if(!product)return;
@@ -503,8 +521,15 @@ selectedColor=productColors(selectedProduct)?.find(color=>color.startsWith("Verm
 byId("catalog").classList.add("hidden");byId("product-detail").classList.remove("hidden");byId("browse-more").classList.remove("hidden");renderDetail();scrollToCatalog("produtos");
 if(product.rose||isSpecialBouquet(product))loadChocolateSuggestions();
 }
-function chooseColor(i){const units=byId("units")?.value;selectedColor=productColors(selectedProduct)[i];renderDetail(units)}
-function chooseRoses(n){const units=byId("units")?.value;selectedRoses=n;renderDetail(units)}
+function chooseColor(i){
+  selectedColor=productColors(selectedProduct)[i];
+  byId("product-detail").querySelectorAll(".color-choices .choice").forEach((button,index)=>button.classList.toggle("selected",index===i));
+}
+function chooseRoses(n){
+  selectedRoses=n;
+  byId("product-detail").querySelectorAll(".rose-choices .choice").forEach(button=>button.classList.toggle("selected",Number(button.dataset.roses)===n));
+  updateDetailPrice();
+}
 function priceLabel(cents){
   return cents===null?"Indisponível para compra":money(cents/100);
 }
@@ -524,33 +549,35 @@ function suggestedChocolates(){
 }
 
 async function loadChocolateSuggestions(){
+  const slot=byId("chocolate-suggestions-slot");
+  if(!slot)return;
+  const previous=chocolateSuggestions();
   const feed=categoryFeed("Chocolates");
   await ensureFeed(feed,previewSize);
   if(!feed.complete&&suggestedChocolates().length<previewSize){
     chocolateSuggestionsFeed??=newFeed({...feed.filters,preco:"gte.0.01"});
     await ensureFeed(chocolateSuggestionsFeed,previewSize);
   }
-  const slot=byId("chocolate-suggestions-slot");
-  if(slot)slot.innerHTML=chocolateSuggestions();
+  const content=chocolateSuggestions();
+  if(slot.isConnected&&content!==previous)slot.innerHTML=content;
 }
 
 function chocolateSuggestions(){
   const suggestions=suggestedChocolates();
   const content=suggestions.length?'<div class="chocolate-grid">'+suggestions.map(p=>
-    '<article class="chocolate-card"><img src="'+escapeHtml(p.image)+'" alt="'+escapeHtml(p.name)+'" loading="lazy" onerror="imageFallback(this,this.alt)"><h3>'+escapeHtml(p.name)+'</h3><p>'+escapeHtml(p.description)+'</p><p><strong>'+priceLabel(productPrice(p))+'</strong></p><button type="button" class="btn outline" data-product-id="'+escapeHtml(p.id)+'" onclick="addChocolate(this)">Adicionar ao carrinho</button></article>'
+    '<article class="chocolate-card"><img '+productImageAttributes(p,"thumb")+' loading="lazy" decoding="async"><h3>'+escapeHtml(p.name)+'</h3><p>'+escapeHtml(p.description)+'</p><p><strong>'+priceLabel(productPrice(p))+'</strong></p><button type="button" class="btn outline" data-product-id="'+escapeHtml(p.id)+'" onclick="addChocolate(this)">Adicionar ao carrinho</button></article>'
   ).join("")+'</div>':'<p>No momento, não há chocolates disponíveis para adicionar ao seu buquê.</p>';
   return '<section class="chocolate-suggestions"><h2>Que tal adicionar um chocolate?</h2><p>Um carinho a mais para completar seu presente.</p>'+content+'</section>';
 }
-function renderDetail(units="1"){
+function renderDetail(){
 const p=selectedProduct;if(!p)return;
 const availableColors=productColors(p);
 const colorChoices=availableColors?'<div class="field-label">🌹 Escolha a cor das rosas:</div><div class="choices color-choices">'+availableColors.map((c,i)=>'<button type="button" class="choice '+(c===selectedColor?'selected':'')+'" onclick="chooseColor('+i+')"><span class="flower-symbol">'+(isFlowerButton(p)?['🌹','🌸','🤍','💐'][i]:['🤍','🌸','🌹','💐'][i])+'</span>'+c+'</button>').join("")+'</div>':'';
-const roseChoices=p.rose?'<div class="field-label">2. Escolha quantas rosas deseja:</div><div class="choices">'+Object.keys(rosePrices).map(n=>'<button class="choice '+(+n===selectedRoses?'selected':'')+'" onclick="chooseRoses('+n+')">'+n+' rosas</button>').join("")+'</div>':'';
+const roseChoices=p.rose?'<div class="field-label">2. Escolha quantas rosas deseja:</div><div class="choices rose-choices">'+Object.keys(rosePrices).map(n=>'<button class="choice '+(+n===selectedRoses?'selected':'')+'" data-roses="'+n+'" onclick="chooseRoses('+n+')">'+n+' rosas</button>').join("")+'</div>':'';
 const cents=productPrice(p,selectedRoses);
 const canBuy=cents!==null;
 const price=canBuy?'<p class="detail-price" id="detail-price" aria-live="polite"></p>':'<p class="note">'+priceLabel(cents)+'</p>';
-byId("product-detail").innerHTML='<div class="detail-toolbar"><button class="back" onclick="continueShopping()">← Voltar aos produtos</button><span>'+ (p.rose?'Escolha a cor das rosas e a quantidade ♡':availableColors?'Escolha a cor das rosas ♡':'Escolha seu presente ♡') +'</span></div><div class="detail"><img src="'+escapeHtml(p.image)+'" alt="'+escapeHtml(p.name)+'" onerror="imageFallback(this,this.alt)"><div><h2>'+escapeHtml(p.name)+'</h2><p>'+escapeHtml(p.description)+'</p>'+colorChoices+roseChoices+price+'<div class="field-label">Quantidade de unidades:</div><div class="detail-actions"><input id="units" type="number" min="1" max="99" value="1" aria-label="Quantidade de unidades" oninput="updateDetailPrice()"><button class="btn" onclick="addSelected()"'+(canBuy?"":" disabled")+'>Adicionar ao carrinho</button></div></div></div>'+(p.rose||isSpecialBouquet(p)?'<div id="chocolate-suggestions-slot">'+chocolateSuggestions()+'</div>':"");
-byId("units").value=units;
+byId("product-detail").innerHTML='<div class="detail-toolbar"><button class="back" onclick="continueShopping()">← Voltar aos produtos</button><span>'+ (p.rose?'Escolha a cor das rosas e a quantidade ♡':availableColors?'Escolha a cor das rosas ♡':'Escolha seu presente ♡') +'</span></div><div class="detail"><img '+productImageAttributes(p,"detail")+' decoding="async"><div><h2>'+escapeHtml(p.name)+'</h2><p>'+escapeHtml(p.description)+'</p>'+colorChoices+roseChoices+price+'<div class="field-label">Quantidade de unidades:</div><div class="detail-actions"><input id="units" type="number" min="1" max="99" value="1" aria-label="Quantidade de unidades" oninput="updateDetailPrice()"><button class="btn" onclick="addSelected()"'+(canBuy?"":" disabled")+'>Adicionar ao carrinho</button></div></div></div>'+(p.rose||isSpecialBouquet(p)?'<div id="chocolate-suggestions-slot">'+chocolateSuggestions()+'</div>':"");
 updateDetailPrice();
 }
 function updateDetailPrice(){
@@ -656,12 +683,26 @@ function normalizeProduct(row){
   return {
     id,name,category,
     imageUrl,
+    imageVariants:resolveImageVariants(imageUrl),
     image:imageUrl||flowerFallback(name),
     description:typeof row.descricao==="string"?row.descricao:"",
     priceCents:priceInCents(row.preco),
     available:row.disponivel===true,
     rose:category==="Buquês"
   };
+}
+
+function resolveImageVariants(imageUrl){
+  if(!imageUrl||typeof catalogImageVariants==="undefined")return null;
+  const url=new URL(imageUrl);
+  const prefix="/storage/v1/object/public/";
+  if(url.origin!==SUPABASE_URL||url.search||!url.pathname.startsWith(prefix))return null;
+  try{
+    const key=decodeURIComponent(url.pathname.slice(prefix.length));
+    return Object.hasOwn(catalogImageVariants,key)?catalogImageVariants[key]:null;
+  }catch{
+    return null;
+  }
 }
 
 async function initializeCart(initialCatalog){

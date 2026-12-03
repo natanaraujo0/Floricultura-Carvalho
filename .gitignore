@@ -1,0 +1,15 @@
+/otimizacao-fotos-*/
+/backup/
+/backups/
+.env*
+.vercel/
+*.pem
+*.key
+*.p12
+*.pfx
+*.backup
+*.dump
+produtos.csv*
+variacoes_produtos.csv*
+politicas_seguranca.csv*
+schema.sql
