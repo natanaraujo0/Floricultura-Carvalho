@@ -73,8 +73,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       '',
     ];
 
-    if (customerName.trim()) {
-      lines.push(`*Cliente:* ${customerName.trim()}`);
+    const name = customerName.replace(/[\s\u0000-\u001f\u007f]+/g, ' ').trim();
+    if (name) {
+      lines.push(`*Cliente:* ${name}`);
       lines.push('');
     }
 
@@ -92,7 +93,10 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         );
       }
       if (item.cardMessage) {
-        lines.push(`   • Cartão: "${item.cardMessage}"`);
+        const card = item.cardMessage.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
+          .replace(/\r\n?|\u2028|\u2029/g, '\n')
+          .replace(/\n/g, '\n> ');
+        lines.push(`   • Cartão: "${card}"`);
       }
       lines.push(`   • Preço unitário: ${formatCents(item.unitPriceCents)}`);
       lines.push(`   • Total do item: ${formatCents(lineCents(item))}`);
@@ -114,11 +118,11 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     lines.push('');
     lines.push('Aguardo confirmação de disponibilidade e pagamento!');
 
-    return lines.join('\n');
+    return wellFormed(lines.join('\n'));
   }, [items, customerName, deliveryMethod, subtotal]);
 
   const whatsappUrl = `https://wa.me/${STORE_INFO.whatsappNumber}?text=${encodeURIComponent(
-    wellFormed(whatsappMessage)
+    whatsappMessage
   )}`;
 
   const handleCopySummary = async () => {
