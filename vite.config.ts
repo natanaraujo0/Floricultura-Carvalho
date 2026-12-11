@@ -16,7 +16,7 @@ export default defineConfig({
       apply: 'build',
       writeBundle(options) {
         const output = resolve(root, options.dir ?? 'dist');
-        for (const source of ['src/assets/images', 'assets/catalog', 'assets/catalog-images.js']) {
+        for (const source of ['assets/catalog', 'assets/catalog-images.js']) {
           const destination = resolve(output, source);
           mkdirSync(dirname(destination), { recursive: true });
           cpSync(resolve(root, source), destination, { recursive: true });

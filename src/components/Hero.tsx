@@ -16,17 +16,17 @@ const HIGHLIGHTS = [
   {
     icon: FileText,
     title: 'Cartão dedicatória',
-    description: 'Envie uma mensagem personalizada gratuita junto ao seu presente.',
+    description: 'Inclua uma mensagem personalizada junto ao seu presente.',
   },
   {
     icon: Truck,
     title: 'Retirada ou Uber Flash',
-    description: 'Entrega expressa em Maracanaú, Fortaleza e região.',
+    description: 'O Uber Flash é solicitado e pago pelo cliente após a confirmação.',
   },
   {
     icon: MapPin,
     title: 'Loja física',
-    description: `${STORE_INFO.address} · Seg–Sáb 08:00 às 20:20 · Dom 08:00 às 13:00`,
+    description: `${STORE_INFO.address} · ${STORE_INFO.hours}`,
   },
 ];
 
@@ -60,7 +60,7 @@ export const Hero: React.FC<HeroProps> = ({
 
             <p className="mt-1.5 max-w-2xl text-sm font-normal leading-[1.55] text-[#4A5B52]">
               Cada buquê e cesta é preparado artesanalmente, com amor, carinho e dedicação de
-              quem ama o que faz. Entregamos em Maracanaú, Fortaleza e toda a região metropolitana.
+              quem ama o que faz. Você pode retirar na loja ou combinar a coleta com a equipe.
             </p>
 
             <div className="mt-3 flex flex-wrap items-center gap-2.5">

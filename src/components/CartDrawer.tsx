@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { CatalogImage } from './CatalogImage';
 import { Check, Copy, Minus, Plus, Trash2, X } from 'lucide-react';
 import { CartItem, DeliveryMethod } from '../types';
 import { formatBRL, STORE_INFO } from '../data/catalog';
@@ -6,6 +7,10 @@ import { StudioIllustration } from './BotanicalVisuals';
 
 interface CartDrawerProps {
   isOpen: boolean;
+  catalogMessage: string;
+  cartReady: boolean;
+  onVerifyCart: () => void;
+  isCartFresh: () => boolean;
   items: CartItem[];
   deliveryMethod: DeliveryMethod;
   onDeliveryChange: (method: DeliveryMethod) => void;
@@ -17,6 +22,10 @@ interface CartDrawerProps {
 
 export const CartDrawer: React.FC<CartDrawerProps> = ({
   isOpen,
+  catalogMessage,
+  cartReady,
+  onVerifyCart,
+  isCartFresh,
   items,
   deliveryMethod,
   onDeliveryChange,
@@ -82,6 +91,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         lines.push(`   • Cartão: "${item.cardMessage}"`);
       }
       lines.push(`   • Subtotal: ${formatBRL(item.unitPrice * item.quantity)}`);
+      if (item.originalImage) lines.push('   • Foto: ' + item.originalImage);
       lines.push('');
     });
 
@@ -89,7 +99,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       `*Recebimento:* ${
         deliveryMethod === 'pickup'
           ? `Retirar na loja (${STORE_INFO.address})`
-          : 'Entrega por Uber Flash (solicitada pelo cliente)'
+          : 'Uber Flash solicitado e pago pelo cliente após confirmação da loja'
       }`
     );
     lines.push(`*Total estimado:* ${formatBRL(subtotal)}`);
@@ -160,7 +170,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
   if (!isOpen) return null;
 
-  const canCheckout = items.length > 0 && deliveryMethod !== null;
+  const canCheckout = cartReady && items.length > 0 && deliveryMethod !== null;
 
   return (
     <div
@@ -226,8 +236,11 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   >
                     <div className="h-18 w-18 shrink-0 overflow-hidden rounded-lg border border-[#344C42]/10 bg-[#FAF8F5]">
                       {item.image ? (
-                        <img
+                        <CatalogImage
                           src={item.image}
+                          original={item.originalImage}
+                          loading="lazy"
+                          decoding="async"
                           alt={item.productName}
                           referrerPolicy="no-referrer"
                           className="h-full w-full object-cover"
@@ -380,7 +393,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                         Entrega por Uber Flash
                       </p>
                       <p className="mt-0.5 text-xs text-[#4A5B52]">
-                        Solicitada pelo cliente após confirmação da loja
+                        Solicitado e pago pelo cliente após confirmação da loja
                       </p>
                     </div>
                   </button>
@@ -408,6 +421,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           )}
         </div>
 
+        {catalogMessage && <p role="status" className="border-t border-[#DFC5A0]/25 px-5 py-2 text-sm text-[#4A5B52]">{catalogMessage}{!cartReady && <button type="button" className="ml-2 underline" onClick={onVerifyCart}>Tentar novamente</button>}</p>}
+
         {/* Drawer Footer */}
         {items.length > 0 && (
           <div className="border-t border-[#DFC5A0]/25 bg-[#344C42] px-5 py-4">
@@ -422,6 +437,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               {canCheckout ? (
                 <a
                   href={whatsappUrl}
+                  onClick={(event) => { if (!isCartFresh()) { event.preventDefault(); onVerifyCart(); } }}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#16803D] px-5 text-sm font-medium text-white transition-colors hover:bg-[#126831] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"

@@ -1,10 +1,12 @@
 export type CategoryId =
   | 'todos'
   | 'mais-vendidos'
+  | 'baloes'
   | 'botoes'
   | 'buques'
   | 'buques-especiais'
   | 'cestas'
+  | 'cestas-cafe'
   | 'chocolates'
   | 'pelucias';
 
@@ -30,22 +32,25 @@ export interface ChocolateAddon {
   name: string;
   subtitle: string;
   price: number;
-  image: string;
+  image?: string;
+  originalImage?: string;
 }
 
 export interface Product {
   id: string;
   name: string;
-  category: Exclude<CategoryId, 'todos' | 'mais-vendidos'>;
+  category: CategoryId;
   categoryLabel: string;
   isBestseller?: boolean;
   isPromo?: boolean;
   originalPrice?: number;
   shortDescription: string;
   fullDescription: string;
-  basePrice: number;
+  basePrice: number | null;
   priceFrom?: boolean;
   image?: string;
+  detailImage?: string;
+  originalImage?: string;
   illustrationVariant?: 'cesta-cafe' | 'cesta-romantica' | 'pelucia-urso';
   colors?: RoseColorOption[];
   stemTiers?: StemTier[];
@@ -59,6 +64,7 @@ export interface CartItem {
   productName: string;
   categoryLabel: string;
   image?: string;
+  originalImage?: string;
   illustrationVariant?: 'cesta-cafe' | 'cesta-romantica' | 'pelucia-urso';
   selectedColor?: string;
   selectedStems?: string;

@@ -1,85 +1,44 @@
 import React from 'react';
 import { CategoryId, Product } from '../types';
-import { PRODUCTS } from '../data/catalog';
+import { STOREFRONT_CATEGORIES } from '../data/catalog';
+import { CatalogImage } from './CatalogImage';
 import { ProductCard } from './ProductCard';
 
 interface HomeShowcaseProps {
   activeCategory: CategoryId;
+  products: Product[];
+  showBestsellers: boolean;
   favoriteIds: string[];
   onToggleFavorite: (productId: string) => void;
   onSelectCategory: (category: CategoryId) => void;
   onSelectProduct: (product: Product) => void;
 }
 
-interface CircularCategoryItem {
-  id: CategoryId;
-  label: string;
-  image: string;
-  isContain?: boolean;
-  topFocus?: boolean;
-}
-
-const CIRCULAR_CATEGORIES: CircularCategoryItem[] = [
-  {
-    id: 'mais-vendidos',
-    label: 'Mais vendidos',
-    image: '/assets/products/buque_coloridas_dourado.png',
-    topFocus: true,
-  },
-  {
-    id: 'botoes',
-    label: 'Botões de flores',
-    image: '/assets/products/botao_rosas_vermelhas.png',
-    topFocus: true,
-  },
-  {
-    id: 'buques',
-    label: 'Buquês',
-    image: '/assets/products/buque_rosas_classico.png',
-  },
-  {
-    id: 'buques-especiais',
-    label: 'Buquês especiais',
-    image: '/assets/products/buque_vermelho_elegante.png',
-  },
-  {
-    id: 'cestas',
-    label: 'Cestas',
-    image: '/src/assets/images/cesta_cafe_manha_1796958548458.jpg',
-  },
-  {
-    id: 'chocolates',
-    label: 'Chocolates',
-    image: '/src/assets/images/choc_viermon_especial_hd_1796958545879.jpg',
-    isContain: true,
-  },
-  {
-    id: 'pelucias',
-    label: 'Pelúcias',
-    image: '/src/assets/images/pelucia_urso_carinho_1796958548442.jpg',
-  },
-];
-
-const TOP_BESTSELLERS = PRODUCTS.filter((p) => p.isBestseller).slice(0, 4);
-
 export const HomeShowcase: React.FC<HomeShowcaseProps> = ({
   activeCategory,
+  products,
+  showBestsellers,
   favoriteIds,
   onToggleFavorite,
   onSelectCategory,
   onSelectProduct,
 }) => {
+  const groups = STOREFRONT_CATEGORIES.flatMap(category => {
+    const cover = products.find(product => product.category === category.id);
+    return cover ? [{ ...category, cover }] : [];
+  });
+  const bestsellers = products.filter(product => product.category === 'mais-vendidos');
   return (
     <>
       {/* "Encontre o presente perfeito" — Standardized Circular Categories */}
-      <section className="border-b border-[#344C42]/10 bg-[#FAF8F5] py-4 sm:py-5">
+      {groups.length > 0 && <section className="border-b border-[#344C42]/10 bg-[#FAF8F5] py-4 sm:py-5">
         <div className="mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-8">
           <h2 className="font-display text-center text-base font-semibold text-[#8A6838] sm:text-lg">
             Encontre o presente perfeito
           </h2>
 
           <div className="mt-3.5 flex flex-wrap items-start justify-center gap-3.5 sm:gap-5 lg:gap-8">
-            {CIRCULAR_CATEGORIES.map((cat) => {
+            {groups.map((cat) => {
               const isSelected = activeCategory === cat.id;
               return (
                 <button
@@ -90,22 +49,24 @@ export const HomeShowcase: React.FC<HomeShowcaseProps> = ({
                 >
                   <span
                     className={`flex h-16 w-16 items-center justify-center overflow-hidden rounded-full border-2 transition-colors duration-150 ${
-                      cat.isContain ? 'bg-white p-1.5' : 'bg-white'
+                      (cat.id === 'chocolates') ? 'bg-white p-1.5' : 'bg-white'
                     } ${
                       isSelected
                         ? 'border-[#8A6838] ring-2 ring-[#DFC5A0]/70'
                         : 'border-[#8A6838]/30 group-hover:border-[#8A6838]'
                     }`}
                   >
-                    <img
-                      src={cat.image}
+                    <CatalogImage
+                      src={cat.cover.image}
+                      original={cat.cover.originalImage}
+                      loading="lazy"
                       alt={cat.label}
                       decoding="async"
                       referrerPolicy="no-referrer"
                       className={`h-full w-full transition-transform duration-200 group-hover:scale-105 ${
-                        cat.isContain
+                        (cat.id === 'chocolates')
                           ? 'object-contain'
-                          : cat.topFocus
+                          : (cat.id === 'botoes' || cat.id === 'mais-vendidos')
                             ? 'object-cover object-[50%_28%]'
                             : 'object-cover object-center'
                       }`}
@@ -126,10 +87,10 @@ export const HomeShowcase: React.FC<HomeShowcaseProps> = ({
             })}
           </div>
         </div>
-      </section>
+      </section>}
 
       {/* Initial 4-Product Bestsellers Showcase */}
-      <section className="border-b border-[#344C42]/10 bg-[#FAF8F5] py-5 sm:py-6">
+      {showBestsellers && bestsellers.length > 0 && <section className="border-b border-[#344C42]/10 bg-[#FAF8F5] py-5 sm:py-6">
         <div className="mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between gap-4 border-b border-[#8A6838]/25 pb-2.5">
             <h2 className="font-display text-lg font-semibold text-[#8A6838] sm:text-xl">
@@ -146,19 +107,18 @@ export const HomeShowcase: React.FC<HomeShowcaseProps> = ({
           </div>
 
           <div className="catalog-cards-grid mt-4 grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
-            {TOP_BESTSELLERS.map((product) => (
+            {bestsellers.map((product) => (
               <ProductCard
                 key={product.id}
                 product={product}
                 isFavorite={favoriteIds.includes(product.id)}
                 onToggleFavorite={onToggleFavorite}
                 onSelect={onSelectProduct}
-                eagerImage
               />
             ))}
           </div>
         </div>
-      </section>
+      </section>}
     </>
   );
 };

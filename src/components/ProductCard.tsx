@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { CatalogImage } from './CatalogImage';
 import { Check, Heart, Share2, ShoppingBag } from 'lucide-react';
 import { Product } from '../types';
 import { formatBRL } from '../data/catalog';
@@ -9,24 +10,17 @@ interface ProductCardProps {
   isFavorite: boolean;
   onToggleFavorite: (productId: string) => void;
   onSelect: (product: Product) => void;
-  eagerImage?: boolean;
 }
-
-const PORTRAIT_TOP_FOCUS_IDS = new Set([
-  'botao-rosas-vermelhas',
-  'buque-coloridas-dourado',
-]);
 
 export const ProductCard: React.FC<ProductCardProps> = ({
   product,
   isFavorite,
   onToggleFavorite,
   onSelect,
-  eagerImage = false,
 }) => {
   const [copiedShare, setCopiedShare] = useState(false);
   const isChocolate = product.category === 'chocolates';
-  const useTopFocus = PORTRAIT_TOP_FOCUS_IDS.has(product.id);
+  const useTopFocus = product.category === 'botoes';
 
   const handleQuickShare = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -63,11 +57,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           isChocolate ? 'bg-white p-2' : 'bg-[#FAF8F5]'
         }`}
       >
-        {product.image ? (
-          <img
+        {product.image || !product.illustrationVariant ? (
+          <CatalogImage
             src={product.image}
+            original={product.originalImage}
             alt={product.name}
-            loading={eagerImage ? 'eager' : 'lazy'}
+            loading="lazy"
             decoding="async"
             referrerPolicy="no-referrer"
             className={`organic-ease h-full w-full transition-transform duration-300 group-hover:scale-[1.03] ${
@@ -163,7 +158,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             className="cursor-pointer flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#2E5545] px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-[#234336] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2E5545] focus-visible:ring-offset-2 whitespace-nowrap"
           >
             <ShoppingBag className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Comprar</span>
+            <span>{product.basePrice === null ? 'Ver detalhes' : 'Comprar'}</span>
           </button>
         </div>
       </div>

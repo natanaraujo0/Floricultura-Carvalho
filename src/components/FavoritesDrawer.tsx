@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { CatalogImage } from './CatalogImage';
 import { ArrowRight, Heart, Trash2, X } from 'lucide-react';
 import { Product } from '../types';
 import { formatBRL } from '../data/catalog';
@@ -125,8 +126,11 @@ export const FavoritesDrawer: React.FC<FavoritesDrawerProps> = ({
                       }`}
                     >
                       {product.image ? (
-                        <img
+                        <CatalogImage
                           src={product.image}
+                          original={product.originalImage}
+                          loading="lazy"
+                          decoding="async"
                           alt={product.name}
                           referrerPolicy="no-referrer"
                           className={`h-full w-full ${

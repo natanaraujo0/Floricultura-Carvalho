@@ -1,11 +1,20 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronDown, SlidersHorizontal, Tag, X } from 'lucide-react';
 import { CategoryId, Product } from '../types';
-import { CATEGORIES, PRODUCTS } from '../data/catalog';
+import { CATEGORIES, STOREFRONT_CATEGORIES } from '../data/catalog';
 import { ProductCard } from './ProductCard';
 
 interface ProductGridProps {
   products: Product[];
+  grouped: boolean;
+  listAll: boolean;
+  availableCategories: CategoryId[];
+  loading: boolean;
+  unavailable: boolean;
+  hasMore: boolean;
+  onLoadMore: () => void;
+  onRetry: () => void;
+  onListAll: () => void;
   activeCategory: CategoryId;
   promoOnly: boolean;
   searchQuery: string;
@@ -20,7 +29,7 @@ interface ProductGridProps {
 type SortOption = 'featured' | 'price-asc' | 'price-desc';
 
 export const ProductGrid: React.FC<ProductGridProps> = ({
-  products,
+  products, grouped, listAll, availableCategories, loading, unavailable, hasMore, onLoadMore, onRetry, onListAll,
   activeCategory,
   promoOnly,
   searchQuery,
@@ -32,64 +41,25 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
   onSelectProduct,
 }) => {
   const [sortBy, setSortBy] = useState<SortOption>('featured');
-  const promoCount = useMemo(
-    () => PRODUCTS.filter((p) => Boolean(p.isPromo)).length,
-    []
-  );
-
-  const categoryCounts = useMemo(() => {
-    const counts: Record<CategoryId, number> = {
-      todos: PRODUCTS.length,
-      'mais-vendidos': PRODUCTS.filter((p) => p.isBestseller).length,
-      botoes: PRODUCTS.filter((p) => p.category === 'botoes').length,
-      buques: PRODUCTS.filter((p) => p.category === 'buques').length,
-      'buques-especiais': PRODUCTS.filter((p) => p.category === 'buques-especiais').length,
-      cestas: PRODUCTS.filter((p) => p.category === 'cestas').length,
-      chocolates: PRODUCTS.filter((p) => p.category === 'chocolates').length,
-      pelucias: PRODUCTS.filter((p) => p.category === 'pelucias').length,
-    };
-    return counts;
-  }, []);
-
   const sortedProducts = useMemo(() => {
     const copy = [...products];
     if (sortBy === 'price-asc') {
-      return copy.sort((a, b) => a.basePrice - b.basePrice);
+      return copy.sort((a, b) => (a.basePrice ?? Infinity) - (b.basePrice ?? Infinity));
     }
     if (sortBy === 'price-desc') {
-      return copy.sort((a, b) => b.basePrice - a.basePrice);
+      return copy.sort((a, b) => (b.basePrice ?? -Infinity) - (a.basePrice ?? -Infinity));
     }
     return copy;
   }, [products, sortBy]);
 
-  const showGroupedSections =
-    activeCategory === 'todos' && !promoOnly && !searchQuery.trim() && sortBy === 'featured';
-
-  const groupedSections = useMemo(() => {
-    if (!showGroupedSections) return [];
-    const sectionOrder: Exclude<CategoryId, 'todos' | 'mais-vendidos'>[] = [
-      'botoes',
-      'buques',
-      'buques-especiais',
-      'cestas',
-      'chocolates',
-      'pelucias',
-    ];
-    return sectionOrder
-      .map((catId) => {
-        const meta = CATEGORIES.find((c) => c.id === catId);
-        const items = sortedProducts.filter((p) => p.category === catId);
-        return {
-          id: catId,
-          label: meta?.label ?? catId,
-          items,
-        };
-      })
-      .filter((group) => group.items.length > 0);
-  }, [showGroupedSections, sortedProducts]);
+  const groupedSections = grouped ? STOREFRONT_CATEGORIES
+    .filter(category => category.id !== 'mais-vendidos')
+    .map(category => ({ ...category, items: sortedProducts.filter(product => product.category === category.id) }))
+    .filter(group => group.items.length > 0) : [];
+  const showGroupedSections = grouped;
 
   const hasActiveFilters =
-    activeCategory !== 'todos' || promoOnly || searchQuery.trim().length > 0;
+    listAll || activeCategory !== 'todos' || promoOnly || searchQuery.trim().length > 0;
 
   return (
     <section
@@ -104,7 +74,7 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
               Coleção completa
             </h2>
             <p className="mt-0.5 text-xs text-[#4A5B52] tabular-nums">
-              Exibindo {sortedProducts.length} de {PRODUCTS.length} produtos
+              {sortedProducts.length} {sortedProducts.length === 1 ? 'produto exibido' : 'produtos exibidos'}
               {searchQuery.trim() ? ` para "${searchQuery.trim()}"` : ''}
             </p>
           </div>
@@ -136,7 +106,7 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
               }`}
             >
               <Tag className="h-3.5 w-3.5 text-[#8A6838]" aria-hidden="true" />
-              <span>Promoções ({promoCount})</span>
+              <span>Promoções</span>
             </button>
 
             <div className="relative">
@@ -151,8 +121,8 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
                 className="cursor-pointer min-h-[44px] appearance-none rounded-xl border border-[#344C42]/30 bg-white py-2 pr-9 pl-8 text-xs font-medium text-[#22332B] transition-colors hover:border-[#2E5545] focus:border-[#2E5545] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2E5545]"
               >
                 <option value="featured">Destaques</option>
-                <option value="price-asc">Menor preço</option>
-                <option value="price-desc">Maior preço</option>
+                <option value="price-asc">Menor preço entre exibidos</option>
+                <option value="price-desc">Maior preço entre exibidos</option>
               </select>
               <ChevronDown
                 className="pointer-events-none absolute top-1/2 right-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8A6838]"
@@ -168,7 +138,7 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
           aria-label="Filtrar por categoria"
           className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5"
         >
-          {CATEGORIES.map((category) => {
+          {CATEGORIES.filter(category => !['baloes', 'cestas-cafe'].includes(category.id) || availableCategories.includes(category.id)).map((category) => {
             const isSelected = activeCategory === category.id;
             return (
               <button
@@ -184,13 +154,6 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
                 }`}
               >
                 <span>{category.label}</span>
-                <span
-                  className={`tabular-nums text-[11px] ${
-                    isSelected ? 'text-[#DFC5A0]' : 'text-[#6A7971]'
-                  }`}
-                >
-                  {categoryCounts[category.id]}
-                </span>
               </button>
             );
           })}
@@ -201,22 +164,23 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
       {sortedProducts.length === 0 ? (
         <div className="mt-6 rounded-xl border border-[#344C42]/14 bg-white px-6 py-10 text-center">
           <p className="font-display text-lg font-semibold text-[#22332B]">
-            Nenhum produto encontrado
+            {loading ? 'Carregando produtos…' : unavailable ? 'Catálogo temporariamente indisponível' : promoOnly ? 'Nenhuma promoção disponível' : 'Nenhum produto encontrado'}
           </p>
           <p className="mt-1 text-xs text-[#4A5B52]">
-            Tente buscar por outro nome ou limpe os filtros aplicados.
+            {unavailable ? 'Tente novamente em instantes.' : !loading && !promoOnly ? 'Tente buscar por outro nome ou limpe os filtros aplicados.' : null}
           </p>
-          <button
+          {!loading && <button
             type="button"
             onClick={() => {
+              if (unavailable) { onRetry(); return; }
               onCategoryChange('todos');
               onPromoChange(false);
               onClearSearch();
             }}
             className="cursor-pointer mt-4 inline-flex min-h-[44px] items-center rounded-xl border border-[#2E5545] bg-white px-5 py-2 text-xs font-medium text-[#2E5545] transition-colors hover:bg-[#2E5545]/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2E5545]"
           >
-            Ver todos os produtos
-          </button>
+            {unavailable ? 'Tentar novamente' : 'Ver todos os produtos'}
+          </button>}
         </div>
       ) : showGroupedSections ? (
         <div className="mt-5 space-y-6">
@@ -260,6 +224,13 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
               onSelect={onSelectProduct}
             />
           ))}
+        </div>
+      )}
+      {sortedProducts.length > 0 && (unavailable || hasMore || grouped) && (
+        <div className="mt-5 text-center">
+          <button type="button" disabled={loading} onClick={unavailable ? onRetry : grouped ? onListAll : onLoadMore} className="inline-flex min-h-[44px] items-center rounded-xl border border-[#2E5545] bg-white px-5 text-sm font-medium text-[#2E5545] disabled:opacity-60">
+            {loading ? 'Carregando…' : unavailable ? 'Tentar novamente' : grouped ? 'Ver coleção completa' : 'Carregar mais produtos'}
+          </button>
         </div>
       )}
     </section>

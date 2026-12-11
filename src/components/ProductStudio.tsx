@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { CatalogImage } from './CatalogImage';
 import {
   Check,
   ChevronRight,
@@ -32,7 +33,7 @@ export const ProductStudio: React.FC<ProductStudioProps> = ({
   onAddToCart,
 }) => {
   const [selectedColor, setSelectedColor] = useState<string>(
-    product.colors?.[0]?.label ?? ''
+    product.colors?.find(color => color.id === 'vermelha')?.label ?? ''
   );
   const [selectedStemCount, setSelectedStemCount] = useState<number>(
     product.stemTiers?.[2]?.count ?? product.stemTiers?.[0]?.count ?? 0
@@ -62,8 +63,8 @@ export const ProductStudio: React.FC<ProductStudioProps> = ({
     [activeAddons]
   );
 
-  const unitPriceWithAddons = baseUnitPrice + addonsTotal;
-  const totalPrice = unitPriceWithAddons * quantity;
+  const unitPriceWithAddons = baseUnitPrice === null ? null : (Math.round(baseUnitPrice * 100) + Math.round(addonsTotal * 100)) / 100;
+  const totalPrice = unitPriceWithAddons === null ? null : Math.round(unitPriceWithAddons * 100) * quantity / 100;
 
   const toggleAddon = (addonId: string) => {
     setSelectedAddons((prev) =>
@@ -74,6 +75,7 @@ export const ProductStudio: React.FC<ProductStudioProps> = ({
   };
 
   const handleAdd = () => {
+    if (unitPriceWithAddons === null) return;
     const trimmedMessage = cardMessage.trim();
     const addonKey = [...selectedAddons].sort().join(',');
     const cartKey = [
@@ -90,6 +92,7 @@ export const ProductStudio: React.FC<ProductStudioProps> = ({
       productName: product.name,
       categoryLabel: product.categoryLabel,
       image: product.image,
+      originalImage: product.originalImage,
       illustrationVariant: product.illustrationVariant,
       selectedColor: selectedColor || undefined,
       selectedStems: selectedTier?.label,
@@ -104,7 +107,7 @@ export const ProductStudio: React.FC<ProductStudioProps> = ({
     });
   };
 
-  const showChocolateUpsell = product.category !== 'chocolates';
+  const showChocolateUpsell = (product.category === 'buques' || product.category === 'buques-especiais') && chocolateAddons.length > 0;
 
   const productShareUrl = useMemo(() => {
     try {
@@ -169,9 +172,10 @@ export const ProductStudio: React.FC<ProductStudioProps> = ({
         {/* Left Column (45%): Capped max 450px x 500px Uncropped Photograph */}
         <div className="pdp-photo-col min-w-0">
           <div className="pdp-photo-frame">
-            {product.image ? (
-              <img
-                src={product.image}
+            {product.detailImage || !product.illustrationVariant ? (
+              <CatalogImage
+                src={product.detailImage}
+                original={product.originalImage}
                 alt={product.name}
                 referrerPolicy="no-referrer"
                 className="pdp-photo-img"
@@ -194,7 +198,7 @@ export const ProductStudio: React.FC<ProductStudioProps> = ({
           {/* Availability & Discreet Favorite / Share Row */}
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-medium text-[#2E5545]">
-              {product.categoryLabel} <span aria-hidden="true">·</span> {product.availabilityNote}
+              {product.categoryLabel}
             </p>
 
             <div className="flex items-center gap-1.5">
@@ -304,15 +308,6 @@ export const ProductStudio: React.FC<ProductStudioProps> = ({
           <p className="mt-3 text-sm leading-[1.6] font-normal text-[#4A5B52]">
             {product.fullDescription}
           </p>
-
-          <ul className="mt-2.5 flex flex-wrap gap-x-5 gap-y-1.5 text-xs text-[#4A5B52]">
-            {product.includes.map((item) => (
-              <li key={item} className="flex items-center gap-1.5">
-                <Check className="h-3.5 w-3.5 shrink-0 text-[#8A6838]" aria-hidden="true" />
-                <span>{item}</span>
-              </li>
-            ))}
-          </ul>
 
           {/* Step 1: Rose Colors */}
           {product.colors && product.colors.length > 0 && (
@@ -447,8 +442,11 @@ export const ProductStudio: React.FC<ProductStudioProps> = ({
                           : 'border-[#344C42]/18 bg-white text-[#22332B] hover:border-[#2E5545]/45'
                       }`}
                     >
-                      <img
+                      <CatalogImage
                         src={addon.image}
+                        original={addon.originalImage}
+                        loading="lazy"
+                        decoding="async"
                         alt={addon.name}
                         referrerPolicy="no-referrer"
                         className="h-10 w-10 shrink-0 rounded-lg bg-white object-contain p-0.5"
@@ -511,7 +509,7 @@ export const ProductStudio: React.FC<ProductStudioProps> = ({
               </span>
               <button
                 type="button"
-                onClick={() => setQuantity((q) => q + 1)}
+                onClick={() => setQuantity((q) => Math.min(99, q + 1))}
                 aria-label="Aumentar quantidade"
                 className="cursor-pointer flex h-9 w-9 items-center justify-center rounded-lg text-[#22332B] transition-colors hover:bg-[#FAF8F5]"
               >
@@ -522,6 +520,7 @@ export const ProductStudio: React.FC<ProductStudioProps> = ({
             <button
               type="button"
               onClick={handleAdd}
+              disabled={unitPriceWithAddons === null}
               className="cursor-pointer flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#2E5545] px-6 text-sm font-medium text-white transition-colors duration-150 hover:bg-[#234336] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2E5545] focus-visible:ring-offset-2 whitespace-nowrap"
             >
               <ShoppingBag className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -569,7 +568,7 @@ export const ProductStudio: React.FC<ProductStudioProps> = ({
             </span>
             <button
               type="button"
-              onClick={() => setQuantity((q) => q + 1)}
+              onClick={() => setQuantity((q) => Math.min(99, q + 1))}
               aria-label="Aumentar quantidade"
               className="cursor-pointer flex h-9 w-8 items-center justify-center rounded-lg text-[#22332B]"
             >
@@ -580,6 +579,7 @@ export const ProductStudio: React.FC<ProductStudioProps> = ({
           <button
             type="button"
             onClick={handleAdd}
+              disabled={unitPriceWithAddons === null}
             className="cursor-pointer flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#2E5545] px-3 text-xs font-medium text-white transition-colors hover:bg-[#234336] sm:text-sm"
           >
             <ShoppingBag className="h-4 w-4 shrink-0" aria-hidden="true" />

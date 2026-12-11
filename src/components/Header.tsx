@@ -7,6 +7,7 @@ interface HeaderProps {
   cartCount: number;
   favoritesCount: number;
   activeCategory: CategoryId;
+  availableCategories: CategoryId[];
   searchQuery: string;
   onSearchChange: (value: string) => void;
   onOpenFavorites: () => void;
@@ -17,10 +18,12 @@ interface HeaderProps {
 const PRIMARY_NAV_CATEGORIES: { id: CategoryId; label: string }[] = [
   { id: 'todos', label: 'Produtos' },
   { id: 'mais-vendidos', label: 'Mais vendidos' },
+  { id: 'baloes', label: 'Balões' },
   { id: 'botoes', label: 'Botões de flores' },
   { id: 'buques', label: 'Buquês' },
   { id: 'buques-especiais', label: 'Buquês especiais' },
   { id: 'cestas', label: 'Cestas' },
+  { id: 'cestas-cafe', label: 'Cestas de café da manhã' },
   { id: 'chocolates', label: 'Chocolates' },
   { id: 'pelucias', label: 'Pelúcias' },
 ];
@@ -35,6 +38,7 @@ export const Header: React.FC<HeaderProps> = ({
   cartCount,
   favoritesCount,
   activeCategory,
+  availableCategories,
   searchQuery,
   onSearchChange,
   onOpenFavorites,
@@ -245,7 +249,7 @@ export const Header: React.FC<HeaderProps> = ({
             aria-label={`Categorias de ${STORE_INFO.name}`}
             className="no-scrollbar flex min-w-0 flex-1 items-center gap-4 overflow-x-auto sm:flex-initial sm:gap-5 lg:gap-7"
           >
-            {PRIMARY_NAV_CATEGORIES.map((item) => {
+            {PRIMARY_NAV_CATEGORIES.filter(item => !['baloes', 'cestas-cafe'].includes(item.id) || availableCategories.includes(item.id)).map((item) => {
               const isActive = activeCategory === item.id;
               return (
                 <button
