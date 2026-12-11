@@ -10,22 +10,24 @@ import { Header } from './components/Header';
 import { Hero } from './components/Hero';
 import { HomeShowcase } from './components/HomeShowcase';
 import { ProductGrid } from './components/ProductGrid';
-import { CartDrawer } from './components/CartDrawer';
-import { FavoritesDrawer } from './components/FavoritesDrawer';
 import { AtelierInfo } from './components/AtelierInfo';
 import {
   CookieConsent,
-  CookiePreferences,
-  PolicyDocType,
+  type CookiePreferences,
+  type PolicyDocType,
 } from './components/CookieConsent';
 
 const ProductStudio = lazy(() => import('./components/ProductStudio').then(module => ({ default: module.ProductStudio })));
+const CartDrawer = lazy(() => import('./components/CartDrawer').then(module => ({ default: module.CartDrawer })));
+const FavoritesDrawer = lazy(() => import('./components/FavoritesDrawer').then(module => ({ default: module.FavoritesDrawer })));
+const productFromUrl = () => new URLSearchParams(window.location.search).get('produto');
+
 const STORAGE_KEY_FAVORITES = 'floricultura_carvalho_favorites_v1';
 const STORAGE_KEY_COOKIE_PREFS = 'floricultura_carvalho_cookie_prefs_v1';
 
 export default function App() {
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
-  const [deepLink, setDeepLink] = useState(() => new URLSearchParams(window.location.search).get('produto'));
+  const [deepLink, setDeepLink] = useState(productFromUrl);
   const [detailUnavailable, setDetailUnavailable] = useState(false);
   const [activeCategory, setActiveCategory] = useState<CategoryId>('todos');
   const [promoOnly, setPromoOnly] = useState<boolean>(false);
@@ -76,11 +78,28 @@ export default function App() {
   const [cartMessage, setCartMessage] = useState('');
   const [cartRetry, setCartRetry] = useState(0);
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>(null);
+  const [customerName, setCustomerName] = useState('');
   const [favoriteProducts, setFavoriteProducts] = useState<Product[]>([]);
   const catalogVisible = !selectedProduct && !deepLink;
   const catalog = useCatalog(catalogVisible, activeCategory, searchQuery, promoOnly,
     Boolean(addedModalItem));
   const allChocolateAddons = catalog.chocolates;
+
+  useEffect(() => {
+    function syncRoute() {
+      const id = productFromUrl();
+      setSelectedProduct(null);
+      setDetailUnavailable(false);
+      setDeepLink(id);
+      if (!id && window.location.hash === '#carrinho') setIsCartOpen(true);
+      if (!id && ['#catalog', '#produtos', '#catalogo'].includes(window.location.hash)) {
+        requestAnimationFrame(() => document.getElementById('catalogo')?.scrollIntoView());
+      }
+    }
+    if (window.location.hash) syncRoute();
+    window.addEventListener('popstate', syncRoute);
+    return () => window.removeEventListener('popstate', syncRoute);
+  }, []);
 
   useEffect(() => {
     if (!deepLink) return;
@@ -145,11 +164,11 @@ export default function App() {
     }
   }, [favoriteIds]);
 
-  const saveCookiePreferences = (next: { experience: boolean; analytics: boolean }) => {
+  const saveCookiePreferences = () => {
     const payload: CookiePreferences = {
       essential: true,
-      experience: next.experience,
-      analytics: next.analytics,
+      experience: false,
+      analytics: false,
       updatedAt: new Date().toISOString(),
     };
     setCookiePreferences(payload);
@@ -180,11 +199,16 @@ export default function App() {
     try {
       const url = new URL(window.location.href);
       if (productId) {
+        if (url.searchParams.get('produto') === productId) return;
+        const fromCatalog = !url.searchParams.has('produto');
         url.searchParams.set('produto', productId);
+        url.hash = '';
+        if (fromCatalog) window.history.pushState({ fromCatalog: true }, '', url);
+        else window.history.replaceState(window.history.state, '', url);
       } else {
         url.searchParams.delete('produto');
+        window.history.replaceState(null, '', url);
       }
-      window.history.replaceState({}, '', url.toString());
     } catch {
       // Ignore history API errors
     }
@@ -200,6 +224,7 @@ export default function App() {
   };
 
   const handleSelectProduct = (product: Product) => {
+    setDeepLink(null);
     setSelectedProduct(product);
     updateProductUrlParam(product.id);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -321,6 +346,10 @@ export default function App() {
             isFavorite={favoriteIds.includes(selectedProduct.id)}
             onToggleFavorite={() => handleToggleFavorite(selectedProduct.id)}
             onBack={() => {
+              if (window.history.state?.fromCatalog) {
+                window.history.back();
+                return;
+              }
               setSelectedProduct(null);
               updateProductUrlParam(null);
               window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -376,31 +405,35 @@ export default function App() {
         />
       </main>
 
-      <CartDrawer
-        isOpen={isCartOpen}
-        items={cartItems}
-        catalogMessage={cartMessage}
-        cartReady={cartReady}
-        onVerifyCart={verifyCart}
-        isCartFresh={() => catalogRepository.areFresh(cartIds(cartItems)) && JSON.stringify(reconcileCart(cartItems, catalogRepository.getById)) === JSON.stringify(cartItems)}
-        deliveryMethod={deliveryMethod}
-        onDeliveryChange={setDeliveryMethod}
-        onClose={() => setIsCartOpen(false)}
-        onUpdateQuantity={handleUpdateQuantity}
-        onRemoveItem={handleRemoveItem}
-        onClearCart={handleClearCart}
-      />
+      <Suspense fallback={null}>
+        {isCartOpen && <CartDrawer
+          isOpen={isCartOpen}
+          items={cartItems}
+          catalogMessage={cartMessage}
+          cartReady={cartReady}
+          onVerifyCart={verifyCart}
+          isCartFresh={() => catalogRepository.areFresh(cartIds(cartItems)) && JSON.stringify(reconcileCart(cartItems, catalogRepository.getById)) === JSON.stringify(cartItems)}
+          deliveryMethod={deliveryMethod}
+          customerName={customerName}
+          onCustomerNameChange={setCustomerName}
+          onDeliveryChange={setDeliveryMethod}
+          onClose={() => setIsCartOpen(false)}
+          onUpdateQuantity={handleUpdateQuantity}
+          onRemoveItem={handleRemoveItem}
+          onClearCart={handleClearCart}
+        />}
 
-      <FavoritesDrawer
-        isOpen={isFavoritesOpen}
-        products={favoriteProducts}
-        unavailableIds={unavailableFavorites}
-        onClose={() => setIsFavoritesOpen(false)}
-        onSelectProduct={handleSelectProduct}
-        onRemoveFavorite={handleToggleFavorite}
-        onClearFavorites={() => setFavoriteIds([])}
-        onExploreCatalog={() => handleNavigateSection('catalogo', 'todos')}
-      />
+        {isFavoritesOpen && <FavoritesDrawer
+          isOpen={isFavoritesOpen}
+          products={favoriteProducts}
+          unavailableIds={unavailableFavorites}
+          onClose={() => setIsFavoritesOpen(false)}
+          onSelectProduct={handleSelectProduct}
+          onRemoveFavorite={handleToggleFavorite}
+          onClearFavorites={() => setFavoriteIds([])}
+          onExploreCatalog={() => handleNavigateSection('catalogo', 'todos')}
+        />}
+      </Suspense>
 
       {/* Centered "Produto adicionado à sacola!" Confirmation Modal */}
       {addedModalItem && (
@@ -623,16 +656,11 @@ export default function App() {
       )}
 
       <CookieConsent
-        preferences={cookiePreferences}
         isBannerVisible={cookiePreferences === null}
         isPreferencesOpen={isCookiePreferencesOpen}
         activePolicyDoc={activePolicyDoc}
         hasBottomStickyBar={Boolean(selectedProduct)}
-        onAcceptAll={() => saveCookiePreferences({ experience: true, analytics: true })}
-        onEssentialOnly={() =>
-          saveCookiePreferences({ experience: false, analytics: false })
-        }
-        onSaveCustom={saveCookiePreferences}
+        onEssentialOnly={saveCookiePreferences}
         onOpenPreferences={() => setIsCookiePreferencesOpen(true)}
         onClosePreferences={() => setIsCookiePreferencesOpen(false)}
         onClosePolicyDoc={() => setActivePolicyDoc(null)}

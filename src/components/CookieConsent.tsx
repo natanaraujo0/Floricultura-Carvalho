@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { Cookie, ShieldCheck, SlidersHorizontal, X } from 'lucide-react';
 import { STORE_INFO } from '../data/catalog';
 
@@ -12,14 +12,11 @@ export interface CookiePreferences {
 }
 
 interface CookieConsentProps {
-  preferences: CookiePreferences | null;
   isBannerVisible: boolean;
   isPreferencesOpen: boolean;
   activePolicyDoc: PolicyDocType | null;
   hasBottomStickyBar?: boolean;
-  onAcceptAll: () => void;
   onEssentialOnly: () => void;
-  onSaveCustom: (next: { experience: boolean; analytics: boolean }) => void;
   onOpenPreferences: () => void;
   onClosePreferences: () => void;
   onClosePolicyDoc: () => void;
@@ -35,15 +32,15 @@ const POLICY_COPY: Record<
     sections: [
       {
         heading: '1. Dados utilizados no site',
-        body: `A ${STORE_INFO.name} não exige cadastro para navegar pelo catálogo. As escolhas de personalização, sacola e lista de favoritos permanecem armazenadas apenas no seu navegador.`,
+        body: `A ${STORE_INFO.name} não exige cadastro para consultar o catálogo. A sacola, incluindo personalizações e mensagens de cartão, os identificadores dos favoritos e o registro de que o aviso de privacidade foi fechado são salvos no navegador.`,
       },
       {
         heading: '2. Atendimento pelo WhatsApp',
-        body: 'Ao finalizar um pedido ou clicar em atendimento, você inicia uma conversa voluntária pelo WhatsApp com o resumo do pedido e o nome informado opcionalmente para facilitar a entrega ou retirada.',
+        body: 'Ao abrir a finalização, o WhatsApp recebe o resumo do pedido, incluindo a forma de recebimento, o nome opcional e as mensagens de cartão preenchidas. Revise o conteúdo antes de enviar. O botão geral de atendimento abre uma conversa sem os dados da sacola.',
       },
       {
-        heading: '3. Revisão definitiva',
-        body: 'Esta interface apresenta a estrutura visual de privacidade da loja. Os textos jurídicos definitivos serão revisados de acordo com os recursos e fluxos em produção.',
+        heading: '3. Serviços utilizados',
+        body: 'A hospedagem atende às visitas, o Supabase fornece o catálogo e pode servir algumas fotos, e o Google Fonts fornece as fontes. Esses serviços recebem dados técnicos da solicitação, como o endereço IP. Links de atendimento e compartilhamento levam a serviços externos quando abertos.',
       },
     ],
   },
@@ -53,15 +50,15 @@ const POLICY_COPY: Record<
     sections: [
       {
         heading: '1. Armazenamento essencial',
-        body: 'Utilizamos armazenamento local essencial para preservar os itens adicionados à sacola, seus produtos favoritados e sua escolha de consentimento de cookies.',
+        body: 'A loja usa o armazenamento local do navegador para preservar a sacola, os favoritos e o registro de fechamento deste aviso. Você pode limpar a sacola e os favoritos na loja ou apagar todos esses dados nas configurações do navegador.',
       },
       {
-        heading: '2. Preferências e desempenho',
-        body: 'Categorias opcionais de experiência e desempenho ficam desativadas por padrão até a sua autorização explícita e podem ser ajustadas a qualquer momento.',
+        heading: '2. Armazenamento e métricas',
+        body: 'O código da loja não grava cookies nem usa ferramentas de análise de navegação ou publicidade. O navegador pode guardar arquivos, como imagens e fontes, no cache para reduzir transferências repetidas.',
       },
       {
-        heading: '3. Sem rastreadores de terceiros ativos',
-        body: 'Nesta etapa, nenhuma ferramenta externa de rastreamento publicitário está carregada no site.',
+        heading: '3. Ao abrir outros serviços',
+        body: 'O WhatsApp e as redes sociais abertas pelos links de compartilhamento têm suas próprias regras de privacidade e cookies.',
       },
     ],
   },
@@ -75,41 +72,26 @@ const POLICY_COPY: Record<
       },
       {
         heading: '2. Valores, retirada e entrega',
-        body: 'Os valores e opções de personalização são exibidos em reais (R$). A retirada ocorre na loja física em Maracanaú e a entrega por Uber Flash é solicitada após confirmação da loja.',
+        body: 'Os valores e opções de personalização são exibidos em reais (R$). A retirada ocorre na loja física em Maracanaú. O cliente solicita e paga o Uber Flash após a confirmação da loja.',
       },
       {
-        heading: '3. Revisão definitiva',
-        body: 'Este texto serve como estrutura visual preparatória e passará por revisão editorial e jurídica final antes da publicação definitiva.',
+        heading: '3. Pedido',
+        body: 'A sacola prepara um resumo para o WhatsApp. A disponibilidade e o pagamento são confirmados no atendimento.',
       },
     ],
   },
 };
 
 export const CookieConsent: React.FC<CookieConsentProps> = ({
-  preferences,
   isBannerVisible,
   isPreferencesOpen,
   activePolicyDoc,
   hasBottomStickyBar = false,
-  onAcceptAll,
   onEssentialOnly,
-  onSaveCustom,
   onOpenPreferences,
   onClosePreferences,
   onClosePolicyDoc,
 }) => {
-  const [experienceEnabled, setExperienceEnabled] = useState<boolean>(
-    preferences?.experience ?? false
-  );
-  const [analyticsEnabled, setAnalyticsEnabled] = useState<boolean>(
-    preferences?.analytics ?? false
-  );
-
-  useEffect(() => {
-    setExperienceEnabled(preferences?.experience ?? false);
-    setAnalyticsEnabled(preferences?.analytics ?? false);
-  }, [preferences, isPreferencesOpen]);
-
   useEffect(() => {
     if (!isPreferencesOpen && !activePolicyDoc) return;
 
@@ -152,28 +134,19 @@ export const CookieConsent: React.FC<CookieConsentProps> = ({
                     Sua privacidade na {STORE_INFO.name}
                   </p>
                   <p className="mt-0.5 text-xs leading-relaxed text-[#FAF8F5]/85">
-                    Utilizamos recursos essenciais para manter sua sacola e seus favoritos
-                    funcionando. Você pode aceitar todos, manter somente os essenciais ou
-                    personalizar suas preferências a qualquer momento.
+                    Usamos o armazenamento do navegador para manter a sacola e os favoritos.
                   </p>
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={onAcceptAll}
-                  className="cursor-pointer inline-flex min-h-[38px] flex-1 items-center justify-center rounded-xl bg-[#DFC5A0] px-3.5 text-xs font-semibold text-[#22332B] transition-colors hover:bg-[#E7D3B5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:flex-initial whitespace-nowrap"
-                >
-                  Aceitar todos
-                </button>
 
                 <button
                   type="button"
                   onClick={onEssentialOnly}
                   className="cursor-pointer inline-flex min-h-[38px] flex-1 items-center justify-center rounded-xl border border-[#DFC5A0]/50 bg-[#2B4037] px-3.5 text-xs font-medium text-[#FAF8F5] transition-colors hover:border-[#DFC5A0] hover:bg-[#2E5545] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DFC5A0] sm:flex-initial whitespace-nowrap"
                 >
-                  Somente essenciais
+                  Entendi
                 </button>
 
                 <button
@@ -182,7 +155,7 @@ export const CookieConsent: React.FC<CookieConsentProps> = ({
                   className="cursor-pointer inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border border-white/25 bg-transparent px-3.5 text-xs font-medium text-[#DFC5A0] transition-colors hover:border-[#DFC5A0] hover:bg-[#2B4037] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DFC5A0] sm:w-auto whitespace-nowrap"
                 >
                   <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>Personalizar preferências</span>
+                  <span>Ver detalhes</span>
                 </button>
               </div>
             </div>
@@ -218,7 +191,7 @@ export const CookieConsent: React.FC<CookieConsentProps> = ({
                     Preferências de cookies
                   </h2>
                   <p className="mt-0.5 text-xs text-[#DFC5A0]">
-                    Escolha o que deseja permitir na sua navegação
+                    Dados salvos neste navegador
                   </p>
                 </div>
               </div>
@@ -240,7 +213,7 @@ export const CookieConsent: React.FC<CookieConsentProps> = ({
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <p className="font-display text-sm font-semibold text-[#22332B]">
-                      Cookies e recursos essenciais
+                      Armazenamento essencial
                     </p>
                     <p className="mt-1 text-xs leading-relaxed text-[#4A5B52]">
                       Indispensáveis para o funcionamento da loja, mantendo os itens da sua
@@ -253,79 +226,6 @@ export const CookieConsent: React.FC<CookieConsentProps> = ({
                 </div>
               </div>
 
-              {/* Experience */}
-              <div className="rounded-xl border border-[#8A6838]/20 bg-white p-3.5">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <label
-                      htmlFor="cookie-toggle-experience"
-                      className="cursor-pointer font-display text-sm font-semibold text-[#22332B]"
-                    >
-                      Preferências e experiência
-                    </label>
-                    <p className="mt-1 text-xs leading-relaxed text-[#4A5B52]">
-                      Ajudam a lembrar suas preferências de exibição e tornar a escolha de
-                      presentes mais prática em visitas futuras.
-                    </p>
-                  </div>
-
-                  <button
-                    id="cookie-toggle-experience"
-                    type="button"
-                    role="switch"
-                    aria-checked={experienceEnabled}
-                    onClick={() => setExperienceEnabled((prev) => !prev)}
-                    className={`cursor-pointer relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2E5545] ${
-                      experienceEnabled
-                        ? 'border-[#2E5545] bg-[#2E5545]'
-                        : 'border-[#344C42]/25 bg-[#E7E3DB]'
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-xs transition-transform ${
-                        experienceEnabled ? 'translate-x-5.5' : 'translate-x-0.5'
-                      }`}
-                    />
-                  </button>
-                </div>
-              </div>
-
-              {/* Analytics */}
-              <div className="rounded-xl border border-[#8A6838]/20 bg-white p-3.5">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <label
-                      htmlFor="cookie-toggle-analytics"
-                      className="cursor-pointer font-display text-sm font-semibold text-[#22332B]"
-                    >
-                      Desempenho e estatísticas
-                    </label>
-                    <p className="mt-1 text-xs leading-relaxed text-[#4A5B52]">
-                      Reservado para métricas agregadas de melhoria do catálogo. Nenhuma
-                      ferramenta externa de rastreamento está ativa nesta etapa.
-                    </p>
-                  </div>
-
-                  <button
-                    id="cookie-toggle-analytics"
-                    type="button"
-                    role="switch"
-                    aria-checked={analyticsEnabled}
-                    onClick={() => setAnalyticsEnabled((prev) => !prev)}
-                    className={`cursor-pointer relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2E5545] ${
-                      analyticsEnabled
-                        ? 'border-[#2E5545] bg-[#2E5545]'
-                        : 'border-[#344C42]/25 bg-[#E7E3DB]'
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-xs transition-transform ${
-                        analyticsEnabled ? 'translate-x-5.5' : 'translate-x-0.5'
-                      }`}
-                    />
-                  </button>
-                </div>
-              </div>
             </div>
 
             {/* Modal Footer */}
@@ -335,29 +235,10 @@ export const CookieConsent: React.FC<CookieConsentProps> = ({
                 onClick={onEssentialOnly}
                 className="cursor-pointer inline-flex min-h-[40px] flex-1 items-center justify-center rounded-xl border border-[#2E5545] bg-white px-4 text-xs font-medium text-[#2E5545] transition-colors hover:bg-[#2E5545]/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2E5545] sm:flex-initial whitespace-nowrap"
               >
-                Somente essenciais
+                Entendi
               </button>
 
-              <button
-                type="button"
-                onClick={() =>
-                  onSaveCustom({
-                    experience: experienceEnabled,
-                    analytics: analyticsEnabled,
-                  })
-                }
-                className="cursor-pointer inline-flex min-h-[40px] flex-1 items-center justify-center rounded-xl border border-[#8A6838]/45 bg-[#FAF8F5] px-4 text-xs font-medium text-[#22332B] transition-colors hover:border-[#8A6838] hover:bg-[#DFC5A0]/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2E5545] sm:flex-initial whitespace-nowrap"
-              >
-                Salvar preferências
-              </button>
 
-              <button
-                type="button"
-                onClick={onAcceptAll}
-                className="cursor-pointer inline-flex min-h-[40px] w-full items-center justify-center rounded-xl bg-[#2E5545] px-4 text-xs font-medium text-white transition-colors hover:bg-[#234336] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2E5545] sm:w-auto whitespace-nowrap"
-              >
-                Aceitar todos
-              </button>
             </div>
           </div>
         </div>

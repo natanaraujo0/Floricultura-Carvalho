@@ -14,6 +14,8 @@ interface CartDrawerProps {
   isCartFresh: () => boolean;
   items: CartItem[];
   deliveryMethod: DeliveryMethod;
+  customerName: string;
+  onCustomerNameChange: (name: string) => void;
   onDeliveryChange: (method: DeliveryMethod) => void;
   onClose: () => void;
   onUpdateQuantity: (cartKey: string, delta: number) => void;
@@ -29,13 +31,14 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   isCartFresh,
   items,
   deliveryMethod,
+  customerName,
+  onCustomerNameChange,
   onDeliveryChange,
   onClose,
   onUpdateQuantity,
   onRemoveItem,
   onClearCart,
 }) => {
-  const [customerName, setCustomerName] = useState('');
   const [copied, setCopied] = useState(false);
   const [highlightDelivery, setHighlightDelivery] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -417,8 +420,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 <input
                   id="customer-name"
                   type="text"
+                  maxLength={100}
                   value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
+                  onChange={(e) => onCustomerNameChange(e.target.value)}
                   placeholder="Como podemos lhe chamar no WhatsApp?"
                   className="mt-1.5 h-11 w-full rounded-xl border border-[#344C42]/20 bg-white px-3.5 text-sm text-[#22332B] placeholder:text-[#7D8A82] focus:border-[#2E5545] focus:outline-none"
                 />
