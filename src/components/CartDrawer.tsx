@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CatalogImage } from './CatalogImage';
 import { Check, Copy, Minus, Plus, Trash2, X } from 'lucide-react';
 import { CartItem, DeliveryMethod } from '../types';
-import { formatBRL, STORE_INFO } from '../data/catalog';
+import { STORE_INFO } from '../data/catalog';
+import { formatCents, lineCents, totalCents, wellFormed } from '../data/catalogCart';
 import { StudioIllustration } from './BotanicalVisuals';
 
 interface CartDrawerProps {
@@ -54,7 +55,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   }, []);
 
   const subtotal = useMemo(
-    () => items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0),
+    () => totalCents(items),
     [items]
   );
 
@@ -77,7 +78,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     items.forEach((item, index) => {
       lines.push(`${index + 1}. *${item.productName}* (x${item.quantity})`);
       if (item.selectedColor) {
-        lines.push(`   • Cor: ${item.selectedColor}`);
+        lines.push(`   • Cor das rosas: ${item.selectedColor}`);
       }
       if (item.selectedStems) {
         lines.push(`   • Quantidade de rosas: ${item.selectedStems}`);
@@ -90,8 +91,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       if (item.cardMessage) {
         lines.push(`   • Cartão: "${item.cardMessage}"`);
       }
-      lines.push(`   • Subtotal: ${formatBRL(item.unitPrice * item.quantity)}`);
+      lines.push(`   • Preço unitário: ${formatCents(item.unitPriceCents)}`);
+      lines.push(`   • Total do item: ${formatCents(lineCents(item))}`);
       if (item.originalImage) lines.push('   • Foto: ' + item.originalImage);
+      for (const addon of item.addons) {
+        if (addon.originalImage) lines.push(`   • Foto (${addon.name}): ${addon.originalImage}`);
+      }
       lines.push('');
     });
 
@@ -102,7 +107,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           : 'Uber Flash solicitado e pago pelo cliente após confirmação da loja'
       }`
     );
-    lines.push(`*Total estimado:* ${formatBRL(subtotal)}`);
+    lines.push(`*Subtotal do pedido:* ${formatCents(subtotal)}`);
     lines.push('');
     lines.push('Aguardo confirmação de disponibilidade e pagamento!');
 
@@ -110,11 +115,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   }, [items, customerName, deliveryMethod, subtotal]);
 
   const whatsappUrl = `https://wa.me/${STORE_INFO.whatsappNumber}?text=${encodeURIComponent(
-    whatsappMessage
+    wellFormed(whatsappMessage)
   )}`;
 
   const handleCopySummary = async () => {
-    if (!deliveryMethod) return;
+    if (!deliveryMethod || !items.length || !cartReady) return;
+    if (!isCartFresh()) { onVerifyCart(); return; }
     try {
       await navigator.clipboard.writeText(whatsappMessage);
       setCopied(true);
@@ -267,7 +273,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
                       {(item.selectedColor || item.selectedStems) && (
                         <p className="mt-0.5 text-xs font-medium text-[#4A5B52]">
-                          {[item.selectedColor, item.selectedStems].filter(Boolean).join(' · ')}
+                          {[item.selectedColor && 'Cor das rosas: ' + item.selectedColor, item.selectedStems].filter(Boolean).join(' · ')}
                         </p>
                       )}
 
@@ -307,7 +313,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                         </div>
 
                         <span className="tabular-nums text-sm font-semibold text-[#22332B]">
-                          {formatBRL(item.unitPrice * item.quantity)}
+                          {formatCents(lineCents(item))}
                         </span>
                       </div>
                     </div>
@@ -429,7 +435,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             <div className="flex items-baseline justify-between">
               <span className="text-sm text-[#DFC5A0]">Subtotal estimado</span>
               <span className="tabular-nums text-xl font-semibold text-white">
-                {formatBRL(subtotal)}
+                {formatCents(subtotal)}
               </span>
             </div>
 

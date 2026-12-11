@@ -69,8 +69,8 @@ export interface CartItem {
   selectedColor?: string;
   selectedStems?: string;
   cardMessage?: string;
-  addons: { id: string; name: string; price: number }[];
-  unitPrice: number;
+  addons: { id: string; name: string; priceCents: number; originalImage?: string }[];
+  unitPriceCents: number;
   quantity: number;
 }
 

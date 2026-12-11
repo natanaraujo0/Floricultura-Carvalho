@@ -5,7 +5,7 @@ import { formatBRL, isProductId, STORE_INFO } from './data/catalog';
 import { catalogRepository } from './data/catalogRepository';
 import { useCatalog } from './data/useCatalog';
 import { CatalogImage } from './components/CatalogImage';
-import { readCart, reconcileCart, cartIds } from './data/catalogCart';
+import { readSavedCart, saveCart, reconcileCart, cartIds, mergeCart, selectionKey, lineCents, totalCents, formatCents, validTotal, type CartSelection } from './data/catalogCart';
 import { Header } from './components/Header';
 import { Hero } from './components/Hero';
 import { HomeShowcase } from './components/HomeShowcase';
@@ -20,7 +20,6 @@ import {
 } from './components/CookieConsent';
 
 const ProductStudio = lazy(() => import('./components/ProductStudio').then(module => ({ default: module.ProductStudio })));
-const STORAGE_KEY_CART = 'floricultura_carvalho_catalog_cart_v1';
 const STORAGE_KEY_FAVORITES = 'floricultura_carvalho_favorites_v1';
 const STORAGE_KEY_COOKIE_PREFS = 'floricultura_carvalho_cookie_prefs_v1';
 
@@ -71,16 +70,16 @@ export default function App() {
     }
   });
 
-  const [savedCart] = useState(() => readCart(STORAGE_KEY_CART));
+  const [savedCart] = useState(() => readSavedCart());
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
-  const [cartReady, setCartReady] = useState(savedCart.length === 0);
+  const [cartReady, setCartReady] = useState(!savedCart.current.length && !savedCart.legacy.length);
   const [cartMessage, setCartMessage] = useState('');
   const [cartRetry, setCartRetry] = useState(0);
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>(null);
   const [favoriteProducts, setFavoriteProducts] = useState<Product[]>([]);
   const catalogVisible = !selectedProduct && !deepLink;
   const catalog = useCatalog(catalogVisible, activeCategory, searchQuery, promoOnly,
-    selectedProduct?.category === 'buques' || selectedProduct?.category === 'buques-especiais' || Boolean(addedModalItem));
+    Boolean(addedModalItem));
   const allChocolateAddons = catalog.chocolates;
 
   useEffect(() => {
@@ -94,12 +93,18 @@ export default function App() {
     return () => { active = false; };
   }, [deepLink]);
 
+  const [unavailableFavorites, setUnavailableFavorites] = useState<string[]>([]);
+
   useEffect(() => {
     if (!isFavoritesOpen) return;
     let active = true;
+    setUnavailableFavorites([]);
     setFavoriteProducts(favoriteIds.flatMap(id => catalogRepository.getById(id) ?? []));
     catalogRepository.loadByIds(favoriteIds).then(products => {
-      if (active) setFavoriteProducts(products);
+      if (!active) return;
+      setFavoriteProducts(products);
+      const found = new Set(products.map(product => product.id));
+      setUnavailableFavorites(favoriteIds.filter(id => !found.has(id)));
     }).catch(() => {});
     return () => { active = false; };
   }, [favoriteIds, isFavoritesOpen]);
@@ -107,11 +112,13 @@ export default function App() {
   useEffect(() => {
     if (cartReady || (catalogVisible && !catalog.homeReady)) return;
     let active = true;
-    catalogRepository.loadByIds(cartIds(savedCart), true).then(() => {
+    catalogRepository.loadByIds(cartIds([...savedCart.current, ...savedCart.legacy]), true).then(() => {
       if (!active) return;
-      const restored = reconcileCart(savedCart, catalogRepository.getById);
-      setCartItems(restored);
-      if (JSON.stringify(restored) !== JSON.stringify(savedCart)) setCartMessage('A sacola foi atualizada com o catálogo atual.');
+      const current = reconcileCart(savedCart.current, catalogRepository.getById);
+      const legacy = reconcileCart(savedCart.legacy, catalogRepository.getById);
+      const merged = mergeCart(current, legacy, true);
+      setCartItems(validTotal(merged) ? merged : current.length ? current : legacy);
+      setCartMessage('A sacola foi conferida. Os valores e itens disponíveis seguem o catálogo atual.');
       setCartReady(true);
     }).catch(() => {
       if (active) setCartMessage('Não foi possível conferir a sacola. Seus itens continuam salvos.');
@@ -121,7 +128,8 @@ export default function App() {
 
   useEffect(() => {
     if (!cartReady) return;
-    try { localStorage.setItem(STORAGE_KEY_CART, JSON.stringify(cartItems)); } catch {}
+    try { saveCart(cartItems); }
+    catch { setCartMessage('Este navegador não conseguiu salvar a sacola para a próxima visita.'); }
   }, [cartItems, cartReady]);
 
   const chooseCategory = (category: CategoryId) => {
@@ -158,10 +166,7 @@ export default function App() {
     [cartItems]
   );
 
-  const cartTotal = useMemo(
-    () => cartItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0),
-    [cartItems]
-  );
+  const cartTotal = totalCents(cartItems);
 
   const liveAddedItem = useMemo(
     () =>
@@ -186,6 +191,7 @@ export default function App() {
   };
 
   const handleToggleFavorite = (productId: string) => {
+    if (!isProductId(productId)) return;
     setFavoriteIds((prev) =>
       prev.includes(productId)
         ? prev.filter((id) => id !== productId)
@@ -227,101 +233,43 @@ export default function App() {
     }
   };
 
-  const handleAddToCart = (newItem: CartItem) => {
+  const handleAddToCart = (selection: CartSelection, showConfirmation = true) => {
     if (!cartReady) { setIsCartOpen(true); return; }
-    setCartItems((prev) => {
-      const existing = prev.find((item) => item.cartKey === newItem.cartKey);
-      if (existing) {
-        return prev.map((item) =>
-          item.cartKey === newItem.cartKey
-            ? { ...item, quantity: item.quantity + newItem.quantity }
-            : item
-        );
-      }
-      return [...prev, newItem];
-    });
-    setAddedModalItem(newItem);
+    const [item] = reconcileCart([selection], catalogRepository.getById);
+    if (!item) {
+      setCartMessage('Este item não está disponível para compra.');
+      setIsCartOpen(true);
+      return;
+    }
+    const next = mergeCart(cartItems, [item]);
+    if (!validTotal(next)) return;
+    setCartItems(next);
+    if (showConfirmation) setAddedModalItem(item);
   };
 
   const handleUpdateQuantity = (cartKey: string, delta: number) => {
-    const next = cartItems
-      .map((item) =>
-        item.cartKey === cartKey
-          ? { ...item, quantity: item.quantity + delta }
-          : item
-      )
-      .filter((item) => item.quantity > 0);
-    setCartItems(next);
-    if (next.length === 0) {
-      setAddedModalItem(null);
-    }
+    setCartItems(items => {
+      const next = items.map(item => item.cartKey === cartKey ? { ...item, quantity: item.quantity + delta } : item)
+        .filter(item => item.quantity > 0);
+      return validTotal(next) ? next : items;
+    });
   };
 
   const handleRemoveItem = (cartKey: string) => {
-    const next = cartItems.filter((item) => item.cartKey !== cartKey);
-    setCartItems(next);
-    if (next.length === 0) {
-      setAddedModalItem(null);
-    }
+    setCartItems(items => items.filter(item => item.cartKey !== cartKey));
   };
 
   const handleClearCart = () => {
     setCartItems([]);
+    setAddedModalItem(null);
     setDeliveryMethod(null);
   };
 
-  const handleAddChocolate = (addon: ChocolateAddon) => {
-    if (!cartReady) { setIsCartOpen(true); return; }
-    const cartKey = `quick-choc-${addon.id}`;
-    setCartItems((prev) => {
-      const existing = prev.find((item) => item.cartKey === cartKey);
-      if (existing) {
-        return prev.map((item) =>
-          item.cartKey === cartKey
-            ? { ...item, quantity: item.quantity + 1 }
-            : item
-        );
-      }
-      return [
-        ...prev,
-        {
-          cartKey,
-          productId: addon.id,
-          productName: addon.name,
-          categoryLabel: 'Chocolates',
-          image: addon.image,
-          originalImage: addon.originalImage,
-          addons: [],
-          unitPrice: addon.price,
-          quantity: 1,
-        },
-      ];
-    });
-  };
-
-  const handleDecreaseChocolate = (addon: ChocolateAddon) => {
-    const quickKey = `quick-choc-${addon.id}`;
-    const quickItem = cartItems.find((item) => item.cartKey === quickKey);
-    if (quickItem) {
-      handleUpdateQuantity(quickKey, -1);
-      return;
-    }
-
-    if (addedModalItem) {
-      setCartItems((prev) =>
-        prev.map((item) => {
-          if (item.cartKey !== addedModalItem.cartKey) return item;
-          if (!item.addons.some((a) => a.id === addon.id)) return item;
-          const nextAddons = item.addons.filter((a) => a.id !== addon.id);
-          return {
-            ...item,
-            addons: nextAddons,
-            unitPrice: Math.max(0, item.unitPrice - addon.price),
-          };
-        })
-      );
-    }
-  };
+  const chocolateSelection = (addon: ChocolateAddon): CartSelection => ({
+    productId: addon.id, quantity: 1, addons: [],
+  });
+  const handleAddChocolate = (addon: ChocolateAddon) => handleAddToCart(chocolateSelection(addon), false);
+  const handleDecreaseChocolate = (addon: ChocolateAddon) => handleUpdateQuantity(selectionKey(chocolateSelection(addon)), -1);
 
   const verifyCart = () => {
     if (!cartReady) { setCartRetry(value => value + 1); return; }
@@ -370,7 +318,6 @@ export default function App() {
           <ProductStudio
             key={selectedProduct.id}
             product={selectedProduct}
-            chocolateAddons={allChocolateAddons}
             isFavorite={favoriteIds.includes(selectedProduct.id)}
             onToggleFavorite={() => handleToggleFavorite(selectedProduct.id)}
             onBack={() => {
@@ -447,6 +394,7 @@ export default function App() {
       <FavoritesDrawer
         isOpen={isFavoritesOpen}
         products={favoriteProducts}
+        unavailableIds={unavailableFavorites}
         onClose={() => setIsFavoritesOpen(false)}
         onSelectProduct={handleSelectProduct}
         onRemoveFavorite={handleToggleFavorite}
@@ -549,7 +497,7 @@ export default function App() {
                     </div>
 
                     <span className="tabular-nums text-sm font-semibold text-[#22332B]">
-                      {formatBRL(liveAddedItem.unitPrice * liveAddedItem.quantity)}
+                      {formatCents(lineCents(liveAddedItem))}
                     </span>
                   </div>
                 </div>
@@ -567,24 +515,14 @@ export default function App() {
                   Que tal adoçar esse momento?
                 </p>
                 <p className="mt-0.5 text-xs text-[#4A5B52]">
-                  Complete seu presente com um chocolate especial.
+                  {allChocolateAddons.length ? "Complete seu presente com um chocolate especial." : "Sem sugestões de chocolates no momento."}
                 </p>
               </div>
 
               <div className="no-scrollbar mt-2.5 flex gap-2.5 overflow-x-auto pb-0.5">
                 {allChocolateAddons.slice(0, 3).map((addon) => {
-                  const alreadyInCartCount = cartItems.reduce((count, item) => {
-                    if (
-                      item.productId === addon.id ||
-                      item.cartKey === `quick-choc-${addon.id}`
-                    ) {
-                      return count + item.quantity;
-                    }
-                    if (item.addons.some((a) => a.id === addon.id)) {
-                      return count + item.quantity;
-                    }
-                    return count;
-                  }, 0);
+                  const key = selectionKey(chocolateSelection(addon));
+                  const alreadyInCartCount = cartItems.find(item => item.cartKey === key)?.quantity ?? 0;
 
                   return (
                     <div
@@ -653,7 +591,7 @@ export default function App() {
                 {totalCartCount === 1 ? 'item' : 'itens'})
               </span>
               <span className="tabular-nums text-lg font-semibold text-[#22332B]">
-                {formatBRL(cartTotal)}
+                {formatCents(cartTotal)}
               </span>
             </div>
 

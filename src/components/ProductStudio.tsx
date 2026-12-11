@@ -9,23 +9,22 @@ import {
   Plus,
   ShoppingBag,
 } from 'lucide-react';
-import { CartItem, CategoryId, ChocolateAddon, Product } from '../types';
+import { CategoryId, Product } from '../types';
 import { formatBRL } from '../data/catalog';
+import { CARD_LIMIT, cardText, formatCents, priceCents, type CartSelection } from '../data/catalogCart';
 import { StudioIllustration } from './BotanicalVisuals';
 
 interface ProductStudioProps {
   product: Product;
-  chocolateAddons: ChocolateAddon[];
   isFavorite: boolean;
   onToggleFavorite: () => void;
   onBack: () => void;
   onNavigateCategory: (category: CategoryId) => void;
-  onAddToCart: (item: CartItem) => void;
+  onAddToCart: (item: CartSelection) => void;
 }
 
 export const ProductStudio: React.FC<ProductStudioProps> = ({
   product,
-  chocolateAddons,
   isFavorite,
   onToggleFavorite,
   onBack,
@@ -39,7 +38,6 @@ export const ProductStudio: React.FC<ProductStudioProps> = ({
     product.stemTiers?.[2]?.count ?? product.stemTiers?.[0]?.count ?? 0
   );
   const [cardMessage, setCardMessage] = useState<string>('');
-  const [selectedAddons, setSelectedAddons] = useState<string[]>([]);
   const [quantity, setQuantity] = useState<number>(1);
   const [linkCopied, setLinkCopied] = useState<boolean>(false);
 
@@ -51,63 +49,20 @@ export const ProductStudio: React.FC<ProductStudioProps> = ({
     );
   }, [product.stemTiers, selectedStemCount]);
 
-  const baseUnitPrice = selectedTier ? selectedTier.price : product.basePrice;
-
-  const activeAddons = useMemo(
-    () => chocolateAddons.filter((addon) => selectedAddons.includes(addon.id)),
-    [chocolateAddons, selectedAddons]
-  );
-
-  const addonsTotal = useMemo(
-    () => activeAddons.reduce((sum, addon) => sum + addon.price, 0),
-    [activeAddons]
-  );
-
-  const unitPriceWithAddons = baseUnitPrice === null ? null : (Math.round(baseUnitPrice * 100) + Math.round(addonsTotal * 100)) / 100;
-  const totalPrice = unitPriceWithAddons === null ? null : Math.round(unitPriceWithAddons * 100) * quantity / 100;
-
-  const toggleAddon = (addonId: string) => {
-    setSelectedAddons((prev) =>
-      prev.includes(addonId)
-        ? prev.filter((id) => id !== addonId)
-        : [...prev, addonId]
-    );
-  };
+  const unitCents = priceCents(selectedTier?.price ?? product.basePrice);
+  const totalPrice = unitCents === null ? null : unitCents * quantity;
 
   const handleAdd = () => {
-    if (unitPriceWithAddons === null) return;
-    const trimmedMessage = cardMessage.trim();
-    const addonKey = [...selectedAddons].sort().join(',');
-    const cartKey = [
-      product.id,
-      selectedColor || 'padrao',
-      selectedTier?.label || 'unico',
-      addonKey || 'sem-adicional',
-      trimmedMessage || 'sem-cartao',
-    ].join('|');
-
+    if (unitCents === null || !Number.isSafeInteger(totalPrice)) return;
     onAddToCart({
-      cartKey,
       productId: product.id,
-      productName: product.name,
-      categoryLabel: product.categoryLabel,
-      image: product.image,
-      originalImage: product.originalImage,
-      illustrationVariant: product.illustrationVariant,
+      quantity,
       selectedColor: selectedColor || undefined,
       selectedStems: selectedTier?.label,
-      cardMessage: trimmedMessage || undefined,
-      addons: activeAddons.map((a) => ({
-        id: a.id,
-        name: a.name,
-        price: a.price,
-      })),
-      unitPrice: unitPriceWithAddons,
-      quantity,
+      cardMessage: cardText(cardMessage),
+      addons: [],
     });
   };
-
-  const showChocolateUpsell = (product.category === 'buques' || product.category === 'buques-especiais') && chocolateAddons.length > 0;
 
   const productShareUrl = useMemo(() => {
     try {
@@ -119,7 +74,7 @@ export const ProductStudio: React.FC<ProductStudioProps> = ({
     }
   }, [product.id]);
 
-  const shareText = `Olha esse presente na Floricultura Carvalho: ${product.name} (${formatBRL(unitPriceWithAddons)})`;
+  const shareText = `Olha esse presente na Floricultura Carvalho: ${product.name} (${formatCents(unitCents)})`;
 
   const handleCopyProductLink = async () => {
     try {
@@ -290,16 +245,11 @@ export const ProductStudio: React.FC<ProductStudioProps> = ({
               <span className="text-xs text-[#5A6B62]">A partir de</span>
             )}
             <span className="tabular-nums text-2xl font-semibold text-[#22332B] sm:text-3xl">
-              {formatBRL(unitPriceWithAddons)}
+              {formatCents(unitCents)}
             </span>
             {product.originalPrice && !selectedTier && (
               <span className="tabular-nums text-sm text-[#7D8A82] line-through">
                 {formatBRL(product.originalPrice)}
-              </span>
-            )}
-            {addonsTotal > 0 && (
-              <span className="text-xs text-[#5A6B62]">
-                (inclui {formatBRL(addonsTotal)} em chocolates)
               </span>
             )}
           </div>
@@ -394,13 +344,13 @@ export const ProductStudio: React.FC<ProductStudioProps> = ({
                 Mensagem do cartão (cortesia)
               </label>
               <span className="tabular-nums text-xs text-[#5A6B62]">
-                {cardMessage.length}/140
+                {cardMessage.length}/{CARD_LIMIT}
               </span>
             </div>
             <textarea
               id="card-message"
               rows={2}
-              maxLength={140}
+              maxLength={CARD_LIMIT}
               value={cardMessage}
               onChange={(e) => setCardMessage(e.target.value)}
               placeholder="Ex.: Feliz aniversário! Que o seu dia seja tão especial quanto você."
@@ -417,81 +367,6 @@ export const ProductStudio: React.FC<ProductStudioProps> = ({
               </div>
             )}
           </div>
-
-          {/* Step 4: Complementary Chocolates */}
-          {showChocolateUpsell && (
-            <div className="mt-4 border-t border-[#344C42]/12 pt-3.5">
-              <div className="flex items-baseline justify-between">
-                <p className="text-sm font-medium text-[#22332B]">
-                  Que tal adicionar um chocolate?
-                </p>
-                <span className="text-xs text-[#5A6B62]">Opcional</span>
-              </div>
-
-              <div className="mt-2 space-y-2">
-                {chocolateAddons.map((addon) => {
-                  const selected = selectedAddons.includes(addon.id);
-                  return (
-                    <button
-                      key={addon.id}
-                      type="button"
-                      onClick={() => toggleAddon(addon.id)}
-                      className={`cursor-pointer flex min-h-[50px] w-full items-center gap-3 rounded-xl border p-2 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2E5545] ${
-                        selected
-                          ? 'border-[#2E5545] bg-[#2E5545] text-white'
-                          : 'border-[#344C42]/18 bg-white text-[#22332B] hover:border-[#2E5545]/45'
-                      }`}
-                    >
-                      <CatalogImage
-                        src={addon.image}
-                        original={addon.originalImage}
-                        loading="lazy"
-                        decoding="async"
-                        alt={addon.name}
-                        referrerPolicy="no-referrer"
-                        className="h-10 w-10 shrink-0 rounded-lg bg-white object-contain p-0.5"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p
-                          className={`truncate text-xs font-medium sm:text-sm ${
-                            selected ? 'text-white' : 'text-[#22332B]'
-                          }`}
-                        >
-                          {addon.name}
-                        </p>
-                        <p
-                          className={`truncate text-[11px] ${
-                            selected ? 'text-white/80' : 'text-[#4A5B52]'
-                          }`}
-                        >
-                          {addon.subtitle}
-                        </p>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2.5">
-                        <span
-                          className={`tabular-nums text-xs font-semibold ${
-                            selected ? 'text-[#DFC5A0]' : 'text-[#2E5545]'
-                          }`}
-                        >
-                          +{formatBRL(addon.price)}
-                        </span>
-                        <span
-                          className={`flex h-5 w-5 items-center justify-center rounded-full border ${
-                            selected
-                              ? 'border-[#DFC5A0] bg-[#DFC5A0] text-[#22332B]'
-                              : 'border-[#344C42]/30 bg-[#FAF8F5]'
-                          }`}
-                          aria-hidden="true"
-                        >
-                          {selected && <Check className="h-3.5 w-3.5 stroke-[2.75]" />}
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
 
           {/* Quantity & Action Buttons (Desktop >= 1024px: inline below options, no fixed bottom bar) */}
           <div className="pdp-desktop-actions mt-5 border-t border-[#344C42]/12 pt-4">
@@ -520,13 +395,13 @@ export const ProductStudio: React.FC<ProductStudioProps> = ({
             <button
               type="button"
               onClick={handleAdd}
-              disabled={unitPriceWithAddons === null}
+              disabled={unitCents === null}
               className="cursor-pointer flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#2E5545] px-6 text-sm font-medium text-white transition-colors duration-150 hover:bg-[#234336] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2E5545] focus-visible:ring-offset-2 whitespace-nowrap"
             >
               <ShoppingBag className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Adicionar à sacola</span>
               <span aria-hidden="true">·</span>
-              <span className="tabular-nums">{formatBRL(totalPrice)}</span>
+              <span className="tabular-nums">{formatCents(totalPrice)}</span>
             </button>
 
             <button
@@ -579,12 +454,12 @@ export const ProductStudio: React.FC<ProductStudioProps> = ({
           <button
             type="button"
             onClick={handleAdd}
-              disabled={unitPriceWithAddons === null}
+              disabled={unitCents === null}
             className="cursor-pointer flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#2E5545] px-3 text-xs font-medium text-white transition-colors hover:bg-[#234336] sm:text-sm"
           >
             <ShoppingBag className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span className="truncate">Adicionar à sacola</span>
-            <span className="tabular-nums shrink-0">{formatBRL(totalPrice)}</span>
+            <span className="tabular-nums shrink-0">{formatCents(totalPrice)}</span>
           </button>
         </div>
       </div>

@@ -8,6 +8,7 @@ import { StudioIllustration } from './BotanicalVisuals';
 interface FavoritesDrawerProps {
   isOpen: boolean;
   products: Product[];
+  unavailableIds: string[];
   onClose: () => void;
   onSelectProduct: (product: Product) => void;
   onRemoveFavorite: (productId: string) => void;
@@ -18,6 +19,7 @@ interface FavoritesDrawerProps {
 export const FavoritesDrawer: React.FC<FavoritesDrawerProps> = ({
   isOpen,
   products,
+  unavailableIds,
   onClose,
   onSelectProduct,
   onRemoveFavorite,
@@ -38,6 +40,7 @@ export const FavoritesDrawer: React.FC<FavoritesDrawerProps> = ({
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
+  const savedCount = products.length + unavailableIds.length;
 
   return (
     <div
@@ -64,8 +67,8 @@ export const FavoritesDrawer: React.FC<FavoritesDrawerProps> = ({
               Meus favoritos
             </h2>
             <p className="mt-0.5 text-xs text-[#DFC5A0] tabular-nums">
-              {products.length}{' '}
-              {products.length === 1 ? 'produto salvo' : 'produtos salvos'}
+              {savedCount}{' '}
+              {savedCount === 1 ? 'produto salvo' : 'produtos salvos'}
             </p>
           </div>
           <button
@@ -80,7 +83,7 @@ export const FavoritesDrawer: React.FC<FavoritesDrawerProps> = ({
 
         {/* Drawer Body */}
         <div className="flex-1 overflow-y-auto px-5 py-5">
-          {products.length === 0 ? (
+          {savedCount === 0 ? (
             <div className="flex h-full flex-col items-center justify-center py-12 text-center">
               <span className="flex h-12 w-12 items-center justify-center rounded-full border border-[#8A6838]/30 bg-white text-[#8A6838]">
                 <Heart className="h-5 w-5" aria-hidden="true" />
@@ -105,6 +108,12 @@ export const FavoritesDrawer: React.FC<FavoritesDrawerProps> = ({
             </div>
           ) : (
             <ul className="space-y-3">
+              {unavailableIds.map(id => (
+                <li key={id} className="flex items-center justify-between rounded-xl border border-[#8A6838]/20 bg-white p-3.5">
+                  <span className="text-sm text-[#4A5B52]">Produto indisponível</span>
+                  <button type="button" onClick={() => onRemoveFavorite(id)} className="cursor-pointer text-sm text-[#9E2430]">Remover</button>
+                </li>
+              ))}
               {products.map((product) => {
                 const isChocolate = product.category === 'chocolates';
 
@@ -198,7 +207,7 @@ export const FavoritesDrawer: React.FC<FavoritesDrawerProps> = ({
         </div>
 
         {/* Drawer Footer */}
-        {products.length > 0 && (
+        {savedCount > 0 && (
           <div className="flex items-center justify-between gap-3 border-t border-[#DFC5A0]/25 bg-[#344C42] px-5 py-3.5">
             <span className="text-xs text-[#DFC5A0]">
               Salvos neste navegador
