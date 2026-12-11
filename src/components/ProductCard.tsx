@@ -3,6 +3,7 @@ import { CatalogImage } from './CatalogImage';
 import { Check, Heart, Share2, ShoppingBag } from 'lucide-react';
 import { Product } from '../types';
 import { formatBRL } from '../data/catalog';
+import { productHref } from '../data/productRoutes';
 import { StudioIllustration } from './BotanicalVisuals';
 
 interface ProductCardProps {
@@ -25,9 +26,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   const handleQuickShare = async (e: React.MouseEvent) => {
     e.stopPropagation();
     try {
-      const url = new URL(window.location.href);
-      url.searchParams.set('produto', product.id);
-      const shareUrl = url.toString();
+      const shareUrl = new URL(productHref(product.id), window.location.origin).href;
 
       if (navigator.share) {
         await navigator.share({
@@ -126,7 +125,18 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       {/* Standardized Title, Aligned Price Block & Bottom-Aligned Buy CTA */}
       <div className="flex flex-1 flex-col pt-2.5">
         <h3 className="font-display line-clamp-2 h-[2.5rem] text-[15px] font-semibold leading-[1.25rem] tracking-[-0.01em] text-[#22332B] transition-colors group-hover:text-[#2E5545]">
-          {product.name}
+          <a
+            href={productHref(product.id)}
+            onClick={event => {
+              event.stopPropagation();
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              onSelect(product);
+            }}
+            className="focus-visible:underline focus-visible:underline-offset-4"
+          >
+            {product.name}
+          </a>
         </h3>
 
         <div className="mt-2 flex min-h-[42px] flex-col justify-end">

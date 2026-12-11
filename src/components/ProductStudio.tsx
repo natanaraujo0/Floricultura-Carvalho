@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { CategoryId, Product } from '../types';
 import { formatBRL } from '../data/catalog';
+import { productHref } from '../data/productRoutes';
 import { CARD_LIMIT, cardText, formatCents, priceCents, type CartSelection } from '../data/catalogCart';
 import { StudioIllustration } from './BotanicalVisuals';
 
@@ -66,9 +67,7 @@ export const ProductStudio: React.FC<ProductStudioProps> = ({
 
   const productShareUrl = useMemo(() => {
     try {
-      const url = new URL(window.location.href);
-      url.searchParams.set('produto', product.id);
-      return url.toString();
+      return new URL(productHref(product.id), window.location.origin).href;
     } catch {
       return '';
     }

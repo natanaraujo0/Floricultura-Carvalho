@@ -1,7 +1,7 @@
 import React from 'react';
 import { Clock, MapPin } from 'lucide-react';
 import { STORE_INFO } from '../data/catalog';
-import { PolicyDocType } from './CookieConsent';
+import { POLICY_LINKS, type PolicyDocType } from '../data/policies';
 
 interface AtelierInfoProps {
   onOpenPolicyDoc: (doc: PolicyDocType) => void;
@@ -72,27 +72,21 @@ export const AtelierInfo: React.FC<AtelierInfoProps> = ({
             aria-label="Links institucionais e privacidade"
             className="flex flex-wrap items-center gap-x-4 gap-y-1.5"
           >
-            <button
-              type="button"
-              onClick={() => onOpenPolicyDoc('privacy')}
-              className="cursor-pointer py-0.5 text-left text-[#DFC5A0] underline-offset-4 transition-colors hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DFC5A0] rounded"
-            >
-              Política de Privacidade
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenPolicyDoc('cookies')}
-              className="cursor-pointer py-0.5 text-left text-[#DFC5A0] underline-offset-4 transition-colors hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DFC5A0] rounded"
-            >
-              Política de Cookies
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenPolicyDoc('terms')}
-              className="cursor-pointer py-0.5 text-left text-[#DFC5A0] underline-offset-4 transition-colors hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DFC5A0] rounded"
-            >
-              Termos de Uso
-            </button>
+            {POLICY_LINKS.map(policy => (
+              <a
+                key={policy.id}
+                href={policy.hash}
+                aria-haspopup="dialog"
+                onClick={event => {
+                  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                  event.preventDefault();
+                  onOpenPolicyDoc(policy.id);
+                }}
+                className="inline-flex min-h-8 items-center rounded text-[#DFC5A0] underline-offset-4 transition-colors hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DFC5A0]"
+              >
+                {policy.label}
+              </a>
+            ))}
             <button
               type="button"
               onClick={onOpenCookiePreferences}

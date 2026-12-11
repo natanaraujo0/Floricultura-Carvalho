@@ -1,8 +1,8 @@
 import React, { useEffect } from 'react';
 import { Cookie, ShieldCheck, SlidersHorizontal, X } from 'lucide-react';
 import { STORE_INFO } from '../data/catalog';
+import { POLICY_COMPANY, POLICY_COPY, type PolicyDocType } from '../data/policies';
 
-export type PolicyDocType = 'privacy' | 'cookies' | 'terms';
 
 export interface CookiePreferences {
   essential: true;
@@ -21,66 +21,6 @@ interface CookieConsentProps {
   onClosePreferences: () => void;
   onClosePolicyDoc: () => void;
 }
-
-const POLICY_COPY: Record<
-  PolicyDocType,
-  { title: string; subtitle: string; sections: { heading: string; body: string }[] }
-> = {
-  privacy: {
-    title: 'Política de Privacidade',
-    subtitle: 'Transparência no cuidado com os seus dados',
-    sections: [
-      {
-        heading: '1. Dados utilizados no site',
-        body: `A ${STORE_INFO.name} não exige cadastro para consultar o catálogo. A sacola, incluindo personalizações e mensagens de cartão, os identificadores dos favoritos e o registro de que o aviso de privacidade foi fechado são salvos no navegador.`,
-      },
-      {
-        heading: '2. Atendimento pelo WhatsApp',
-        body: 'Ao abrir a finalização, o WhatsApp recebe o resumo do pedido, incluindo a forma de recebimento, o nome opcional e as mensagens de cartão preenchidas. Revise o conteúdo antes de enviar. O botão geral de atendimento abre uma conversa sem os dados da sacola.',
-      },
-      {
-        heading: '3. Serviços utilizados',
-        body: 'A hospedagem atende às visitas, o Supabase fornece o catálogo e pode servir algumas fotos, e o Google Fonts fornece as fontes. Esses serviços recebem dados técnicos da solicitação, como o endereço IP. Links de atendimento e compartilhamento levam a serviços externos quando abertos.',
-      },
-    ],
-  },
-  cookies: {
-    title: 'Política de Cookies',
-    subtitle: 'Como utilizamos cookies e armazenamento local',
-    sections: [
-      {
-        heading: '1. Armazenamento essencial',
-        body: 'A loja usa o armazenamento local do navegador para preservar a sacola, os favoritos e o registro de fechamento deste aviso. Você pode limpar a sacola e os favoritos na loja ou apagar todos esses dados nas configurações do navegador.',
-      },
-      {
-        heading: '2. Armazenamento e métricas',
-        body: 'O código da loja não grava cookies nem usa ferramentas de análise de navegação ou publicidade. O navegador pode guardar arquivos, como imagens e fontes, no cache para reduzir transferências repetidas.',
-      },
-      {
-        heading: '3. Ao abrir outros serviços',
-        body: 'O WhatsApp e as redes sociais abertas pelos links de compartilhamento têm suas próprias regras de privacidade e cookies.',
-      },
-    ],
-  },
-  terms: {
-    title: 'Termos de Uso',
-    subtitle: 'Condições gerais de navegação e encomendas',
-    sections: [
-      {
-        heading: '1. Catálogo e disponibilidade',
-        body: 'Os arranjos, buquês, cestas, pelúcias e chocolates exibidos estão sujeitos à disponibilidade sazonal das flores e confirmação pela equipe no atendimento.',
-      },
-      {
-        heading: '2. Valores, retirada e entrega',
-        body: 'Os valores e opções de personalização são exibidos em reais (R$). A retirada ocorre na loja física em Maracanaú. O cliente solicita e paga o Uber Flash após a confirmação da loja.',
-      },
-      {
-        heading: '3. Pedido',
-        body: 'A sacola prepara um resumo para o WhatsApp. A disponibilidade e o pagamento são confirmados no atendimento.',
-      },
-    ],
-  },
-};
 
 export const CookieConsent: React.FC<CookieConsentProps> = ({
   isBannerVisible,
@@ -105,6 +45,13 @@ export const CookieConsent: React.FC<CookieConsentProps> = ({
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [isPreferencesOpen, activePolicyDoc, onClosePreferences, onClosePolicyDoc]);
+
+  useEffect(() => {
+    if (!activePolicyDoc) return;
+    const trigger = document.activeElement;
+    document.getElementById('policy-modal-title')?.focus();
+    return () => { if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus(); };
+  }, [activePolicyDoc]);
 
   const policyContent = activePolicyDoc ? POLICY_COPY[activePolicyDoc] : null;
 
@@ -262,6 +209,7 @@ export const CookieConsent: React.FC<CookieConsentProps> = ({
               <div>
                 <h2
                   id="policy-modal-title"
+                  tabIndex={-1}
                   className="font-display text-lg font-semibold text-white"
                 >
                   {policyContent.title}
@@ -279,6 +227,23 @@ export const CookieConsent: React.FC<CookieConsentProps> = ({
             </div>
 
             <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4">
+              <section className="rounded-xl border border-[#8A6838]/25 bg-[#DFC5A0]/15 p-3.5 text-xs leading-relaxed text-[#4A5B52]">
+                <h3 className="font-display text-sm font-semibold text-[#22332B]">Identificação da empresa</h3>
+                <dl className="mt-1 space-y-0.5">
+                  <div><dt className="inline font-semibold">Nome fantasia </dt><dd className="inline">{POLICY_COMPANY.tradeName}</dd></div>
+                  <div><dt className="inline font-semibold">Razão social </dt><dd className="inline">{POLICY_COMPANY.legalName}</dd></div>
+                  <div><dt className="inline font-semibold">CNPJ </dt><dd className="inline">{POLICY_COMPANY.cnpj}</dd></div>
+                  <div><dt className="inline font-semibold">Endereço </dt><dd className="inline">{POLICY_COMPANY.address}, CEP {POLICY_COMPANY.postalCode}</dd></div>
+                  <div>
+                    <dt className="inline font-semibold">E-mail </dt>
+                    <dd className="inline">
+                      <a className="break-all text-[#2E5545] underline underline-offset-4" href={`mailto:${POLICY_COMPANY.email}`}>
+                        {POLICY_COMPANY.email}
+                      </a>
+                    </dd>
+                  </div>
+                </dl>
+              </section>
               {policyContent.sections.map((section) => (
                 <div
                   key={section.heading}
@@ -292,6 +257,15 @@ export const CookieConsent: React.FC<CookieConsentProps> = ({
                   </p>
                 </div>
               ))}
+              <ul className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-[#2E5545]">
+                {policyContent.sources.map(source => (
+                  <li key={source.href}>
+                    <a href={source.href} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">
+                      {source.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#8A6838]/20 bg-white px-5 py-3.5">

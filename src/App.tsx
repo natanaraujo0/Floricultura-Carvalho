@@ -1,11 +1,14 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { Minus, Plus, Trash2, X } from 'lucide-react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Minus, Plus, Trash2, X } from 'lucide-react';
 import { CartItem, CategoryId, ChocolateAddon, DeliveryMethod, Product } from './types';
 import { formatBRL, isProductId, STORE_INFO } from './data/catalog';
 import { catalogRepository } from './data/catalogRepository';
 import { useCatalog } from './data/useCatalog';
 import { CatalogImage } from './components/CatalogImage';
 import { readSavedCart, saveCart, reconcileCart, cartIds, mergeCart, selectionKey, lineCents, totalCents, formatCents, validTotal, type CartSelection } from './data/catalogCart';
+import { POLICY_LINKS, type PolicyDocType } from './data/policies';
+import { productFromUrl, productHref, productQualifier } from './data/productRoutes';
+import { HOME_TITLE, HOME_DESCRIPTION, SITE_ORIGIN, productTitle, productDescription } from './data/seoMetadata';
 import { Header } from './components/Header';
 import { Hero } from './components/Hero';
 import { HomeShowcase } from './components/HomeShowcase';
@@ -14,20 +17,18 @@ import { AtelierInfo } from './components/AtelierInfo';
 import {
   CookieConsent,
   type CookiePreferences,
-  type PolicyDocType,
 } from './components/CookieConsent';
 
 const ProductStudio = lazy(() => import('./components/ProductStudio').then(module => ({ default: module.ProductStudio })));
 const CartDrawer = lazy(() => import('./components/CartDrawer').then(module => ({ default: module.CartDrawer })));
 const FavoritesDrawer = lazy(() => import('./components/FavoritesDrawer').then(module => ({ default: module.FavoritesDrawer })));
-const productFromUrl = () => new URLSearchParams(window.location.search).get('produto');
 
 const STORAGE_KEY_FAVORITES = 'floricultura_carvalho_favorites_v1';
 const STORAGE_KEY_COOKIE_PREFS = 'floricultura_carvalho_cookie_prefs_v1';
 
 export default function App() {
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
-  const [deepLink, setDeepLink] = useState(productFromUrl);
+  const [deepLink, setDeepLink] = useState(() => productFromUrl(new URL(window.location.href)));
   const [detailUnavailable, setDetailUnavailable] = useState(false);
   const [activeCategory, setActiveCategory] = useState<CategoryId>('todos');
   const [promoOnly, setPromoOnly] = useState<boolean>(false);
@@ -58,7 +59,9 @@ export default function App() {
     }
   );
   const [isCookiePreferencesOpen, setIsCookiePreferencesOpen] = useState<boolean>(false);
-  const [activePolicyDoc, setActivePolicyDoc] = useState<PolicyDocType | null>(null);
+  const [activePolicyDoc, setActivePolicyDoc] = useState<PolicyDocType | null>(() =>
+    POLICY_LINKS.find(policy => policy.hash === window.location.hash)?.id ?? null
+  );
   const [addedModalItem, setAddedModalItem] = useState<CartItem | null>(null);
   const [favoriteIds, setFavoriteIds] = useState<string[]>(() => {
     try {
@@ -80,14 +83,60 @@ export default function App() {
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>(null);
   const [customerName, setCustomerName] = useState('');
   const [favoriteProducts, setFavoriteProducts] = useState<Product[]>([]);
+  useEffect(() => {
+    if (deepLink) return;
+    const canonical = SITE_ORIGIN + (selectedProduct ? productHref(selectedProduct.id) : '/');
+    const qualifier = selectedProduct ? productQualifier(selectedProduct.id) : undefined;
+    const title = selectedProduct ? productTitle(selectedProduct.name, qualifier) : HOME_TITLE;
+    const description = selectedProduct
+      ? productDescription(selectedProduct.name, selectedProduct.fullDescription, qualifier)
+      : HOME_DESCRIPTION;
+    document.title = title;
+    document.querySelector('link[rel="canonical"]')?.setAttribute('href', canonical);
+    document.querySelector('meta[name="description"]')?.setAttribute('content', description);
+    document.querySelector('meta[property="og:title"]')?.setAttribute('content', title);
+    document.querySelector('meta[property="og:description"]')?.setAttribute('content', description);
+    document.querySelector('meta[property="og:url"]')?.setAttribute('content', canonical);
+    document.querySelector('meta[property="og:type"]')?.setAttribute('content', selectedProduct ? 'product' : 'website');
+    const image = selectedProduct?.image ?? '/assets/products/logo_rosa.png';
+    document.querySelector('meta[property="og:image"]')?.setAttribute('content', new URL(image, SITE_ORIGIN).href);
+  }, [deepLink, selectedProduct]);
+
   const catalogVisible = !selectedProduct && !deepLink;
   const catalog = useCatalog(catalogVisible, activeCategory, searchQuery, promoOnly,
     Boolean(addedModalItem));
   const allChocolateAddons = catalog.chocolates;
+  const chocolateStrip = useRef<HTMLDivElement>(null);
+
+  const scrollChocolates = (direction: -1 | 1) => {
+    const strip = chocolateStrip.current;
+    const first = strip?.firstElementChild;
+    if (!strip || !first) return;
+
+    const end = strip.scrollWidth - strip.clientWidth;
+    const start = first.getBoundingClientRect().left;
+    const stops = Array.from(strip.children, card =>
+      Math.min(Math.round(card.getBoundingClientRect().left - start), end)
+    );
+    const current = strip.scrollLeft;
+    const target = direction === 1
+      ? stops.find(stop => stop > current + 1)
+      : stops.reverse().find(stop => stop < current - 1);
+
+    if (target !== undefined) strip.scrollTo({ left: target, behavior: 'instant' });
+  };
 
   useEffect(() => {
+    function syncPolicyHash() {
+      const policy = POLICY_LINKS.find(link => link.hash === window.location.hash);
+      if (policy) setActivePolicyDoc(policy.id);
+      return Boolean(policy);
+    }
+
     function syncRoute() {
-      const id = productFromUrl();
+      if (syncPolicyHash()) return;
+      setActivePolicyDoc(null);
+      const id = productFromUrl(new URL(window.location.href));
       setSelectedProduct(null);
       setDetailUnavailable(false);
       setDeepLink(id);
@@ -98,7 +147,11 @@ export default function App() {
     }
     if (window.location.hash) syncRoute();
     window.addEventListener('popstate', syncRoute);
-    return () => window.removeEventListener('popstate', syncRoute);
+    window.addEventListener('hashchange', syncPolicyHash);
+    return () => {
+      window.removeEventListener('popstate', syncRoute);
+      window.removeEventListener('hashchange', syncPolicyHash);
+    };
   }, []);
 
   useEffect(() => {
@@ -199,13 +252,13 @@ export default function App() {
     try {
       const url = new URL(window.location.href);
       if (productId) {
-        if (url.searchParams.get('produto') === productId) return;
-        const fromCatalog = !url.searchParams.has('produto');
-        url.searchParams.set('produto', productId);
-        url.hash = '';
-        if (fromCatalog) window.history.pushState({ fromCatalog: true }, '', url);
-        else window.history.replaceState(window.history.state, '', url);
+        const href = productHref(productId);
+        if (url.pathname + url.search === href) return;
+        const fromCatalog = !productFromUrl(url);
+        if (fromCatalog) window.history.pushState({ fromCatalog: true }, '', href);
+        else window.history.replaceState(window.history.state, '', href);
       } else {
+        url.pathname = '/';
         url.searchParams.delete('produto');
         window.history.replaceState(null, '', url);
       }
@@ -543,16 +596,35 @@ export default function App() {
 
             {/* Chocolate Upsell Inside Popup */}
             <div className="mt-4 rounded-xl border border-[#8A6838]/25 bg-white p-3.5 text-left">
-              <div>
-                <p className="font-display text-sm font-semibold text-[#8A6838]">
-                  Que tal adoçar esse momento?
-                </p>
-                <p className="mt-0.5 text-xs text-[#4A5B52]">
-                  {allChocolateAddons.length ? "Complete seu presente com um chocolate especial." : "Sem sugestões de chocolates no momento."}
-                </p>
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p id="chocolate-suggestions-heading" className="font-display text-sm font-semibold text-[#8A6838]">
+                    Que tal adoçar esse momento?
+                  </p>
+                  <p className="mt-0.5 text-xs text-[#4A5B52]">
+                    {allChocolateAddons.length ? "Complete seu presente com um chocolate especial." : "Sem sugestões de chocolates no momento."}
+                  </p>
+                </div>
+                {allChocolateAddons.length > 1 && (
+                  <div className="flex shrink-0 gap-1">
+                    <button type="button" aria-label="Ver chocolates anteriores" aria-controls="chocolate-suggestions" onClick={() => scrollChocolates(-1)} className="grid size-7 cursor-pointer place-items-center rounded-md border border-[#8A6838]/25 text-[#8A6838] hover:bg-[#FAF8F5]">
+                      <ChevronLeft className="size-4" aria-hidden="true" />
+                    </button>
+                    <button type="button" aria-label="Ver próximos chocolates" aria-controls="chocolate-suggestions" onClick={() => scrollChocolates(1)} className="grid size-7 cursor-pointer place-items-center rounded-md border border-[#8A6838]/25 text-[#8A6838] hover:bg-[#FAF8F5]">
+                      <ChevronRight className="size-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
               </div>
 
-              <div className="no-scrollbar mt-2.5 flex gap-2.5 overflow-x-auto pb-0.5">
+              <div
+                id="chocolate-suggestions"
+                ref={chocolateStrip}
+                role="region"
+                aria-labelledby="chocolate-suggestions-heading"
+                tabIndex={allChocolateAddons.length > 1 ? 0 : undefined}
+                className="no-scrollbar mt-2.5 flex min-w-0 max-w-full snap-x snap-proximity gap-2.5 overflow-x-auto touch-auto overscroll-x-contain pb-0.5"
+              >
                 {allChocolateAddons.slice(0, 3).map((addon) => {
                   const key = selectionKey(chocolateSelection(addon));
                   const alreadyInCartCount = cartItems.find(item => item.cartKey === key)?.quantity ?? 0;
@@ -560,7 +632,7 @@ export default function App() {
                   return (
                     <div
                       key={addon.id}
-                      className="flex w-[126px] shrink-0 flex-col rounded-xl border border-[#8A6838]/20 bg-[#FAF8F5] p-2"
+                      className="flex w-[126px] shrink-0 snap-start flex-col rounded-xl border border-[#8A6838]/20 bg-[#FAF8F5] p-2"
                     >
                       <div className="flex h-12 w-full items-center justify-center rounded-lg bg-white p-1">
                         <CatalogImage
@@ -663,7 +735,12 @@ export default function App() {
         onEssentialOnly={saveCookiePreferences}
         onOpenPreferences={() => setIsCookiePreferencesOpen(true)}
         onClosePreferences={() => setIsCookiePreferencesOpen(false)}
-        onClosePolicyDoc={() => setActivePolicyDoc(null)}
+        onClosePolicyDoc={() => {
+          setActivePolicyDoc(null);
+          if (POLICY_LINKS.some(policy => policy.hash === window.location.hash)) {
+            window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+          }
+        }}
       />
 
       {/* Floating WhatsApp Quick Button */}

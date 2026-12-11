@@ -1,3 +1,4 @@
+import { HOME_HEADING } from '../data/seoMetadata';
 import React from 'react';
 import { ArrowRight, FileText, MapPin, Pencil, Truck } from 'lucide-react';
 import { STORE_INFO } from '../data/catalog';
@@ -55,12 +56,11 @@ export const Hero: React.FC<HeroProps> = ({
               className="hero-headline font-display text-balance mt-1 font-semibold tracking-[-0.02em] text-[#22332B]"
               style={{ fontSize: 'clamp(1.35rem, 2.1vw, 1.95rem)', lineHeight: 1.16 }}
             >
-              Da nossa loja para marcar a história de quem você ama
+              {HOME_HEADING}
             </h1>
 
             <p className="mt-1.5 max-w-2xl text-sm font-normal leading-[1.55] text-[#4A5B52]">
-              Cada buquê e cesta é preparado artesanalmente, com amor, carinho e dedicação de
-              quem ama o que faz. Você pode retirar na loja ou combinar a coleta com a equipe.
+              Escolha buquês de rosas, cestas de presentes e chocolates. Você pode retirar na loja ou combinar a coleta com a equipe.
             </p>
 
             <div className="mt-3 flex flex-wrap items-center gap-2.5">

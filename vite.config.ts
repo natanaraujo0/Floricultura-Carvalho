@@ -4,13 +4,21 @@ import { cpSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
+import { storefrontSeo } from './seo/build.ts';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 
+const seo = storefrontSeo(root);
+
 export default defineConfig({
+  define: {
+    __INDEXED_PRODUCT_IDS__: JSON.stringify(seo.ids),
+    __PRODUCT_TITLE_QUALIFIERS__: JSON.stringify(seo.qualifiers),
+  },
   plugins: [
     react(),
     tailwindcss(),
+    seo.plugin,
     {
       name: 'copy-catalog-assets',
       apply: 'build',
