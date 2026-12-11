@@ -1,0 +1,71 @@
+export type CategoryId =
+  | 'todos'
+  | 'mais-vendidos'
+  | 'botoes'
+  | 'buques'
+  | 'buques-especiais'
+  | 'cestas'
+  | 'chocolates'
+  | 'pelucias';
+
+export interface CategoryMeta {
+  id: CategoryId;
+  label: string;
+}
+
+export interface RoseColorOption {
+  id: string;
+  label: string;
+  swatchStyle: string;
+}
+
+export interface StemTier {
+  count: number;
+  label: string;
+  price: number;
+}
+
+export interface ChocolateAddon {
+  id: string;
+  name: string;
+  subtitle: string;
+  price: number;
+  image: string;
+}
+
+export interface Product {
+  id: string;
+  name: string;
+  category: Exclude<CategoryId, 'todos' | 'mais-vendidos'>;
+  categoryLabel: string;
+  isBestseller?: boolean;
+  isPromo?: boolean;
+  originalPrice?: number;
+  shortDescription: string;
+  fullDescription: string;
+  basePrice: number;
+  priceFrom?: boolean;
+  image?: string;
+  illustrationVariant?: 'cesta-cafe' | 'cesta-romantica' | 'pelucia-urso';
+  colors?: RoseColorOption[];
+  stemTiers?: StemTier[];
+  includes: string[];
+  availabilityNote: string;
+}
+
+export interface CartItem {
+  cartKey: string;
+  productId: string;
+  productName: string;
+  categoryLabel: string;
+  image?: string;
+  illustrationVariant?: 'cesta-cafe' | 'cesta-romantica' | 'pelucia-urso';
+  selectedColor?: string;
+  selectedStems?: string;
+  cardMessage?: string;
+  addons: { id: string; name: string; price: number }[];
+  unitPrice: number;
+  quantity: number;
+}
+
+export type DeliveryMethod = 'pickup' | 'uber-flash' | null;

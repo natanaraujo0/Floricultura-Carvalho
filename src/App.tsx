@@ -1,0 +1,741 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Minus, Plus, Trash2, X } from 'lucide-react';
+import { CartItem, CategoryId, ChocolateAddon, DeliveryMethod, Product } from './types';
+import { CHOCOLATE_ADDONS, formatBRL, PRODUCTS, STORE_INFO } from './data/catalog';
+import { Header } from './components/Header';
+import { Hero } from './components/Hero';
+import { HomeShowcase } from './components/HomeShowcase';
+import { ProductGrid } from './components/ProductGrid';
+import { ProductStudio } from './components/ProductStudio';
+import { CartDrawer } from './components/CartDrawer';
+import { FavoritesDrawer } from './components/FavoritesDrawer';
+import { AtelierInfo } from './components/AtelierInfo';
+import { ChocolateManagerModal } from './components/ChocolateManagerModal';
+import {
+  CookieConsent,
+  CookiePreferences,
+  PolicyDocType,
+} from './components/CookieConsent';
+
+const STORAGE_KEY_CART = 'floricultura_carvalho_cart_v1';
+const STORAGE_KEY_CUSTOM_CHOCOLATES = 'floricultura_carvalho_custom_chocolates_v1';
+const STORAGE_KEY_FAVORITES = 'floricultura_carvalho_favorites_v1';
+const STORAGE_KEY_COOKIE_PREFS = 'floricultura_carvalho_cookie_prefs_v1';
+
+export default function App() {
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const productId = params.get('produto');
+      if (productId) {
+        return PRODUCTS.find((p) => p.id === productId) ?? null;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  });
+  const [activeCategory, setActiveCategory] = useState<CategoryId>('todos');
+  const [promoOnly, setPromoOnly] = useState<boolean>(false);
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [isCartOpen, setIsCartOpen] = useState<boolean>(false);
+  const [isFavoritesOpen, setIsFavoritesOpen] = useState<boolean>(false);
+  const [cookiePreferences, setCookiePreferences] = useState<CookiePreferences | null>(
+    () => {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY_COOKIE_PREFS);
+        if (!saved) return null;
+        const parsed = JSON.parse(saved) as Partial<CookiePreferences>;
+        if (typeof parsed.experience !== 'boolean' || typeof parsed.analytics !== 'boolean') {
+          return null;
+        }
+        return {
+          essential: true,
+          experience: parsed.experience,
+          analytics: parsed.analytics,
+          updatedAt:
+            typeof parsed.updatedAt === 'string'
+              ? parsed.updatedAt
+              : new Date().toISOString(),
+        };
+      } catch {
+        return null;
+      }
+    }
+  );
+  const [isCookiePreferencesOpen, setIsCookiePreferencesOpen] = useState<boolean>(false);
+  const [activePolicyDoc, setActivePolicyDoc] = useState<PolicyDocType | null>(null);
+  const [isChocolateManagerOpen, setIsChocolateManagerOpen] = useState<boolean>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      return params.get('admin') === 'chocolates';
+    } catch {
+      return false;
+    }
+  });
+  const [addedModalItem, setAddedModalItem] = useState<CartItem | null>(null);
+  const [favoriteIds, setFavoriteIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_FAVORITES);
+      if (!saved) return [];
+      const parsed: unknown = JSON.parse(saved);
+      if (!Array.isArray(parsed)) return [];
+      const validIds = new Set(PRODUCTS.map((p) => p.id));
+      return parsed.filter(
+        (id): id is string => typeof id === 'string' && validIds.has(id)
+      );
+    } catch {
+      return [];
+    }
+  });
+
+  const [cartItems, setCartItems] = useState<CartItem[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_CART);
+      return saved ? (JSON.parse(saved) as CartItem[]) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  // Delivery method always starts unmarked (null) until the customer selects an option
+  const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>(null);
+
+  const [customChocolates, setCustomChocolates] = useState<ChocolateAddon[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_CUSTOM_CHOCOLATES);
+      return saved ? (JSON.parse(saved) as ChocolateAddon[]) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    const handleAdminShortcut = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        setIsChocolateManagerOpen(true);
+      }
+    };
+    window.addEventListener('keydown', handleAdminShortcut);
+    return () => window.removeEventListener('keydown', handleAdminShortcut);
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY_CART, JSON.stringify(cartItems));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [cartItems]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        STORAGE_KEY_CUSTOM_CHOCOLATES,
+        JSON.stringify(customChocolates)
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [customChocolates]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY_FAVORITES, JSON.stringify(favoriteIds));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [favoriteIds]);
+
+  const saveCookiePreferences = (next: { experience: boolean; analytics: boolean }) => {
+    const payload: CookiePreferences = {
+      essential: true,
+      experience: next.experience,
+      analytics: next.analytics,
+      updatedAt: new Date().toISOString(),
+    };
+    setCookiePreferences(payload);
+    setIsCookiePreferencesOpen(false);
+    try {
+      localStorage.setItem(STORAGE_KEY_COOKIE_PREFS, JSON.stringify(payload));
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
+  const allChocolateAddons = useMemo(
+    () => [...CHOCOLATE_ADDONS, ...customChocolates],
+    [customChocolates]
+  );
+
+  const defaultChocolateIds = useMemo(
+    () => CHOCOLATE_ADDONS.map((c) => c.id),
+    []
+  );
+
+  const filteredProducts = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+
+    return PRODUCTS.filter((product) => {
+      const matchesCategory =
+        activeCategory === 'todos'
+          ? true
+          : activeCategory === 'mais-vendidos'
+            ? Boolean(product.isBestseller)
+            : product.category === activeCategory;
+
+      if (!matchesCategory) return false;
+      if (promoOnly && !product.isPromo) return false;
+      if (!query) return true;
+
+      return (
+        product.name.toLowerCase().includes(query) ||
+        product.shortDescription.toLowerCase().includes(query) ||
+        product.categoryLabel.toLowerCase().includes(query)
+      );
+    });
+  }, [activeCategory, promoOnly, searchQuery]);
+
+  const totalCartCount = useMemo(
+    () => cartItems.reduce((sum, item) => sum + item.quantity, 0),
+    [cartItems]
+  );
+
+  const cartTotal = useMemo(
+    () => cartItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0),
+    [cartItems]
+  );
+
+  const liveAddedItem = useMemo(
+    () =>
+      addedModalItem
+        ? cartItems.find((item) => item.cartKey === addedModalItem.cartKey) ?? null
+        : null,
+    [addedModalItem, cartItems]
+  );
+
+  const favoriteProducts = useMemo(
+    () =>
+      favoriteIds
+        .map((id) => PRODUCTS.find((product) => product.id === id))
+        .filter((product): product is Product => Boolean(product)),
+    [favoriteIds]
+  );
+
+  const updateProductUrlParam = (productId: string | null) => {
+    try {
+      const url = new URL(window.location.href);
+      if (productId) {
+        url.searchParams.set('produto', productId);
+      } else {
+        url.searchParams.delete('produto');
+      }
+      window.history.replaceState({}, '', url.toString());
+    } catch {
+      // Ignore history API errors
+    }
+  };
+
+  const handleToggleFavorite = (productId: string) => {
+    setFavoriteIds((prev) =>
+      prev.includes(productId)
+        ? prev.filter((id) => id !== productId)
+        : [...prev, productId]
+    );
+  };
+
+  const handleSelectProduct = (product: Product) => {
+    setSelectedProduct(product);
+    updateProductUrlParam(product.id);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleNavigateSection = (sectionId: string, filterCategory?: CategoryId) => {
+    if (filterCategory) {
+      setActiveCategory(filterCategory);
+    }
+
+    if (selectedProduct) {
+      setSelectedProduct(null);
+      updateProductUrlParam(null);
+      window.setTimeout(() => {
+        const el = document.getElementById(sectionId);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth' });
+        } else {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      }, 60);
+      return;
+    }
+
+    const el = document.getElementById(sectionId);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth' });
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleAddToCart = (newItem: CartItem) => {
+    setCartItems((prev) => {
+      const existing = prev.find((item) => item.cartKey === newItem.cartKey);
+      if (existing) {
+        return prev.map((item) =>
+          item.cartKey === newItem.cartKey
+            ? { ...item, quantity: item.quantity + newItem.quantity }
+            : item
+        );
+      }
+      return [...prev, newItem];
+    });
+    setAddedModalItem(newItem);
+  };
+
+  const handleUpdateQuantity = (cartKey: string, delta: number) => {
+    const next = cartItems
+      .map((item) =>
+        item.cartKey === cartKey
+          ? { ...item, quantity: item.quantity + delta }
+          : item
+      )
+      .filter((item) => item.quantity > 0);
+    setCartItems(next);
+    if (next.length === 0) {
+      setAddedModalItem(null);
+    }
+  };
+
+  const handleRemoveItem = (cartKey: string) => {
+    const next = cartItems.filter((item) => item.cartKey !== cartKey);
+    setCartItems(next);
+    if (next.length === 0) {
+      setAddedModalItem(null);
+    }
+  };
+
+  const handleClearCart = () => {
+    setCartItems([]);
+    setDeliveryMethod(null);
+  };
+
+  const handleAddChocolate = (addon: ChocolateAddon) => {
+    const cartKey = `quick-choc-${addon.id}`;
+    setCartItems((prev) => {
+      const existing = prev.find((item) => item.cartKey === cartKey);
+      if (existing) {
+        return prev.map((item) =>
+          item.cartKey === cartKey
+            ? { ...item, quantity: item.quantity + 1 }
+            : item
+        );
+      }
+      return [
+        ...prev,
+        {
+          cartKey,
+          productId: addon.id,
+          productName: `Chocolate ${addon.name}`,
+          categoryLabel: 'Chocolates',
+          image: addon.image,
+          addons: [],
+          unitPrice: addon.price,
+          quantity: 1,
+        },
+      ];
+    });
+  };
+
+  const handleDecreaseChocolate = (addon: ChocolateAddon) => {
+    const quickKey = `quick-choc-${addon.id}`;
+    const quickItem = cartItems.find((item) => item.cartKey === quickKey);
+    if (quickItem) {
+      handleUpdateQuantity(quickKey, -1);
+      return;
+    }
+
+    if (addedModalItem) {
+      setCartItems((prev) =>
+        prev.map((item) => {
+          if (item.cartKey !== addedModalItem.cartKey) return item;
+          if (!item.addons.some((a) => a.id === addon.id)) return item;
+          const nextAddons = item.addons.filter((a) => a.id !== addon.id);
+          return {
+            ...item,
+            addons: nextAddons,
+            unitPrice: Math.max(0, item.unitPrice - addon.price),
+          };
+        })
+      );
+    }
+  };
+
+  const handleAddCustomChocolate = (newAddon: ChocolateAddon) => {
+    setCustomChocolates((prev) => [...prev, newAddon]);
+  };
+
+  const handleRemoveCustomChocolate = (id: string) => {
+    setCustomChocolates((prev) => prev.filter((item) => item.id !== id));
+  };
+
+  const directWhatsappUrl = `https://wa.me/${STORE_INFO.whatsappNumber}?text=${encodeURIComponent(
+    `Olá, ${STORE_INFO.name}! Gostaria de tirar uma dúvida sobre flores e presentes.`
+  )}`;
+
+  return (
+    <div className="min-h-screen overflow-x-clip bg-[#FAF8F5] text-[#22332B]">
+      <Header
+        cartCount={totalCartCount}
+        favoritesCount={favoriteProducts.length}
+        activeCategory={activeCategory}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        onOpenFavorites={() => setIsFavoritesOpen(true)}
+        onOpenCart={() => setIsCartOpen(true)}
+        onNavigateSection={handleNavigateSection}
+      />
+
+      <main>
+        {selectedProduct ? (
+          <ProductStudio
+            product={selectedProduct}
+            chocolateAddons={allChocolateAddons}
+            isFavorite={favoriteIds.includes(selectedProduct.id)}
+            onToggleFavorite={() => handleToggleFavorite(selectedProduct.id)}
+            onBack={() => {
+              setSelectedProduct(null);
+              updateProductUrlParam(null);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onNavigateCategory={(category) => handleNavigateSection('catalogo', category)}
+            onAddToCart={handleAddToCart}
+          />
+        ) : (
+          <>
+            <Hero
+              onExploreCatalog={() => handleNavigateSection('catalogo', 'todos')}
+              onSelectBestsellers={() => handleNavigateSection('catalogo', 'mais-vendidos')}
+            />
+
+            <HomeShowcase
+              activeCategory={activeCategory}
+              favoriteIds={favoriteIds}
+              onToggleFavorite={handleToggleFavorite}
+              onSelectCategory={(category) => handleNavigateSection('catalogo', category)}
+              onSelectProduct={handleSelectProduct}
+            />
+
+            <ProductGrid
+              products={filteredProducts}
+              activeCategory={activeCategory}
+              promoOnly={promoOnly}
+              searchQuery={searchQuery}
+              favoriteIds={favoriteIds}
+              onToggleFavorite={handleToggleFavorite}
+              onCategoryChange={setActiveCategory}
+              onPromoChange={setPromoOnly}
+              onClearSearch={() => setSearchQuery('')}
+              onSelectProduct={handleSelectProduct}
+            />
+          </>
+        )}
+
+        <AtelierInfo
+          onOpenPolicyDoc={(doc) => setActivePolicyDoc(doc)}
+          onOpenCookiePreferences={() => setIsCookiePreferencesOpen(true)}
+        />
+      </main>
+
+      <CartDrawer
+        isOpen={isCartOpen}
+        items={cartItems}
+        deliveryMethod={deliveryMethod}
+        onDeliveryChange={setDeliveryMethod}
+        onClose={() => setIsCartOpen(false)}
+        onUpdateQuantity={handleUpdateQuantity}
+        onRemoveItem={handleRemoveItem}
+        onClearCart={handleClearCart}
+      />
+
+      <FavoritesDrawer
+        isOpen={isFavoritesOpen}
+        products={favoriteProducts}
+        onClose={() => setIsFavoritesOpen(false)}
+        onSelectProduct={handleSelectProduct}
+        onRemoveFavorite={handleToggleFavorite}
+        onClearFavorites={() => setFavoriteIds([])}
+        onExploreCatalog={() => handleNavigateSection('catalogo', 'todos')}
+      />
+
+      {/* Centered "Produto adicionado à sacola!" Confirmation Modal */}
+      {addedModalItem && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="added-bag-title"
+        >
+          <div
+            onClick={() => setAddedModalItem(null)}
+            className="fixed inset-0 bg-[#18241E]/60 backdrop-blur-[2px]"
+          />
+
+          <div className="relative z-10 max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-[#344C42]/18 bg-[#FAF8F5] px-5 py-6 text-center shadow-2xl sm:px-6">
+            <button
+              type="button"
+              onClick={() => setAddedModalItem(null)}
+              aria-label="Fechar janela"
+              className="cursor-pointer absolute top-3.5 right-3.5 flex h-9 w-9 items-center justify-center rounded-xl border border-[#344C42]/18 bg-white text-[#22332B] transition-colors hover:bg-[#FAF8F5]"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+
+            <h2
+              id="added-bag-title"
+              className="font-display pr-6 text-lg font-semibold leading-snug text-[#22332B]"
+            >
+              Produto adicionado à sacola!
+            </h2>
+
+            {/* Added Product Summary with Quantity & Remove Action */}
+            {liveAddedItem ? (
+              <div className="mt-4 flex items-center gap-3 rounded-xl border border-[#344C42]/14 bg-white p-3 text-left">
+                {liveAddedItem.image && (
+                  <div className="h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-[#344C42]/10 bg-[#FAF8F5]">
+                    <img
+                      src={liveAddedItem.image}
+                      alt={liveAddedItem.productName}
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                )}
+
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="truncate text-sm font-medium text-[#22332B]">
+                      {liveAddedItem.productName}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveItem(liveAddedItem.cartKey)}
+                      aria-label={`Remover ${liveAddedItem.productName}`}
+                      className="cursor-pointer inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-[#9E2430] transition-colors hover:bg-[#FDF0F2]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Remover</span>
+                    </button>
+                  </div>
+
+                  {(liveAddedItem.selectedColor || liveAddedItem.selectedStems) && (
+                    <p className="mt-0.5 truncate text-[11px] text-[#4A5B52]">
+                      {[liveAddedItem.selectedColor, liveAddedItem.selectedStems]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  )}
+
+                  <div className="mt-2 flex items-center justify-between gap-2">
+                    <div className="flex h-8 items-center rounded-xl border border-[#344C42]/18 bg-[#FAF8F5] px-1">
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateQuantity(liveAddedItem.cartKey, -1)}
+                        aria-label="Diminuir quantidade do produto"
+                        className="cursor-pointer flex h-6 w-6 items-center justify-center rounded-lg text-[#22332B] hover:bg-white"
+                      >
+                        <Minus className="h-3 w-3" />
+                      </button>
+                      <span className="tabular-nums w-6 text-center text-xs font-semibold text-[#22332B]">
+                        {liveAddedItem.quantity}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateQuantity(liveAddedItem.cartKey, 1)}
+                        aria-label="Aumentar quantidade do produto"
+                        className="cursor-pointer flex h-6 w-6 items-center justify-center rounded-lg text-[#22332B] hover:bg-white"
+                      >
+                        <Plus className="h-3 w-3" />
+                      </button>
+                    </div>
+
+                    <span className="tabular-nums text-sm font-semibold text-[#22332B]">
+                      {formatBRL(liveAddedItem.unitPrice * liveAddedItem.quantity)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <p className="mt-3 rounded-xl border border-[#344C42]/14 bg-white px-3 py-2 text-xs font-medium text-[#4A5B52]">
+                Este item foi removido da sacola.
+              </p>
+            )}
+
+            {/* Chocolate Upsell Inside Popup */}
+            <div className="mt-4 rounded-xl border border-[#8A6838]/25 bg-white p-3.5 text-left">
+              <div>
+                <p className="font-display text-sm font-semibold text-[#8A6838]">
+                  Que tal adoçar esse momento?
+                </p>
+                <p className="mt-0.5 text-xs text-[#4A5B52]">
+                  Complete seu presente com um chocolate especial.
+                </p>
+              </div>
+
+              <div className="no-scrollbar mt-2.5 flex gap-2.5 overflow-x-auto pb-0.5">
+                {allChocolateAddons.slice(0, 3).map((addon) => {
+                  const alreadyInCartCount = cartItems.reduce((count, item) => {
+                    if (
+                      item.productId === addon.id ||
+                      item.cartKey === `quick-choc-${addon.id}`
+                    ) {
+                      return count + item.quantity;
+                    }
+                    if (item.addons.some((a) => a.id === addon.id)) {
+                      return count + item.quantity;
+                    }
+                    return count;
+                  }, 0);
+
+                  return (
+                    <div
+                      key={addon.id}
+                      className="flex w-[126px] shrink-0 flex-col rounded-xl border border-[#8A6838]/20 bg-[#FAF8F5] p-2"
+                    >
+                      <div className="flex h-12 w-full items-center justify-center rounded-lg bg-white p-1">
+                        <img
+                          src={addon.image}
+                          alt={addon.name}
+                          referrerPolicy="no-referrer"
+                          className="h-full w-full object-contain"
+                        />
+                      </div>
+                      <p className="mt-1.5 truncate text-[11px] font-medium text-[#22332B]">
+                        {addon.name}
+                      </p>
+                      <p className="tabular-nums text-[11px] font-semibold text-[#2E5545]">
+                        {formatBRL(addon.price)}
+                      </p>
+                      {alreadyInCartCount > 0 ? (
+                        <div className="mt-1.5 flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleDecreaseChocolate(addon)}
+                            aria-label={`Remover ${addon.name}`}
+                            title="Diminuir ou remover chocolate"
+                            className="cursor-pointer flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#9E2430]/30 bg-[#FDF0F2] text-[#9E2430] transition-colors hover:bg-[#9E2430] hover:text-white"
+                          >
+                            {alreadyInCartCount === 1 ? (
+                              <Trash2 className="h-3 w-3" aria-hidden="true" />
+                            ) : (
+                              <Minus className="h-3 w-3" aria-hidden="true" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleAddChocolate(addon)}
+                            className="cursor-pointer h-7 flex-1 rounded-lg bg-[#2E5545] px-1 text-[11px] font-medium text-white transition-colors hover:bg-[#234336] whitespace-nowrap"
+                          >
+                            +1 ({alreadyInCartCount})
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleAddChocolate(addon)}
+                          className="cursor-pointer mt-1.5 min-h-[30px] w-full rounded-lg border border-[#2E5545] bg-white py-1 text-[11px] font-medium text-[#2E5545] transition-colors hover:bg-[#2E5545]/5 whitespace-nowrap"
+                        >
+                          + Adicionar
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Bag Total Summary */}
+            <div className="mt-4 flex items-center justify-between rounded-xl border border-[#344C42]/14 bg-white px-4 py-3">
+              <span className="text-xs font-medium text-[#4A5B52]">
+                Total da sacola ({totalCartCount}{' '}
+                {totalCartCount === 1 ? 'item' : 'itens'})
+              </span>
+              <span className="tabular-nums text-lg font-semibold text-[#22332B]">
+                {formatBRL(cartTotal)}
+              </span>
+            </div>
+
+            <div className="mt-4 flex flex-col gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setAddedModalItem(null);
+                  handleNavigateSection('catalogo');
+                }}
+                className="cursor-pointer min-h-[44px] w-full rounded-xl border border-[#2E5545] bg-white px-5 text-sm font-medium text-[#2E5545] transition-colors hover:bg-[#2E5545]/5"
+              >
+                Continuar comprando
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setAddedModalItem(null);
+                  setIsCartOpen(true);
+                }}
+                className="cursor-pointer min-h-[44px] w-full rounded-xl bg-[#2E5545] px-5 text-sm font-medium text-white transition-colors hover:bg-[#234336]"
+              >
+                Finalizar compra
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <ChocolateManagerModal
+        isOpen={isChocolateManagerOpen}
+        chocolates={allChocolateAddons}
+        defaultIds={defaultChocolateIds}
+        onClose={() => setIsChocolateManagerOpen(false)}
+        onAddChocolateOption={handleAddCustomChocolate}
+        onRemoveChocolateOption={handleRemoveCustomChocolate}
+      />
+
+      <CookieConsent
+        preferences={cookiePreferences}
+        isBannerVisible={cookiePreferences === null}
+        isPreferencesOpen={isCookiePreferencesOpen}
+        activePolicyDoc={activePolicyDoc}
+        hasBottomStickyBar={Boolean(selectedProduct)}
+        onAcceptAll={() => saveCookiePreferences({ experience: true, analytics: true })}
+        onEssentialOnly={() =>
+          saveCookiePreferences({ experience: false, analytics: false })
+        }
+        onSaveCustom={saveCookiePreferences}
+        onOpenPreferences={() => setIsCookiePreferencesOpen(true)}
+        onClosePreferences={() => setIsCookiePreferencesOpen(false)}
+        onClosePolicyDoc={() => setActivePolicyDoc(null)}
+      />
+
+      {/* Floating WhatsApp Quick Button */}
+      {!selectedProduct && (
+        <a
+          href={directWhatsappUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Atendimento pelo WhatsApp"
+          title="Fale conosco pelo WhatsApp"
+          className="fixed right-4 bottom-4 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-[#16803D] text-white shadow-lg transition-transform duration-150 hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#16803D] sm:right-5 sm:bottom-5 sm:h-13 sm:w-13"
+        >
+          <svg
+            className="h-6 w-6 fill-current sm:h-7 sm:w-7"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+          >
+            <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5.1-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1-.2.2-.7.8-.8 1-.2.2-.3.2-.5.1a6.7 6.7 0 0 1-2-1.2 7.5 7.5 0 0 1-1.4-1.7c-.1-.2 0-.4.1-.5l.4-.4.3-.4v-.4c0-.1-.6-1.4-.8-1.9-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.5.1-.7.3-.2.3-.9.9-.9 2.2s.9 2.5 1.1 2.7c.1.2 1.8 2.8 4.4 3.9.6.3 1.1.4 1.5.6.6.2 1.2.2 1.6.1.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.1-1.2-.1-.1-.2-.2-.4-.3Z" />
+          </svg>
+        </a>
+      )}
+    </div>
+  );
+}
