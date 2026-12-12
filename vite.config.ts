@@ -68,8 +68,8 @@ export default defineConfig({
         const settings = {
           VITE_ADMIN_SUPABASE_URL: SUPABASE_URL,
           VITE_ADMIN_SUPABASE_PUBLISHABLE_KEY: SUPABASE_PUBLIC_KEY,
-          VITE_ADMIN_CATALOG_READ_ONLY: '1',
-          VITE_ADMIN_CATALOG_RPC: '0',
+          VITE_ADMIN_CATALOG_READ_ONLY: '0',
+          VITE_ADMIN_CATALOG_RPC: '1',
         };
         const previous = Object.fromEntries(Object.keys(settings).map(key => [key, process.env[key]]));
         try {

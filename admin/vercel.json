@@ -29,7 +29,8 @@
   "git": {
     "deploymentEnabled": {
       "revisao-layout-painel-09": false,
-      "revisao-corrige-rota-admin": false
+      "revisao-corrige-rota-admin": false,
+      "revisao-ativar-escrita-admin": false
     }
   }
 }
