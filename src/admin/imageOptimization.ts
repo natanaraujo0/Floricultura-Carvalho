@@ -1,5 +1,6 @@
 const KIB = 1024;
 const WEBP = 'image/webp';
+export const IMAGE_LIMITS = {thumbnail: 60 * KIB, detail: 300 * KIB};
 const ACCEPTED = new Set(['image/jpeg', 'image/png', WEBP]);
 
 export interface OptimizedVariant {
@@ -17,6 +18,36 @@ export interface ImageReview {
   detailUrl: string;
   dispose(): void;
   confirm(): { thumbnail: Blob; detail: Blob };
+}
+
+// Accept a single still image and an optional browser-generated color profile.
+function stillWebPProfile(buffer: ArrayBuffer): Uint8Array | null {
+  const data = new DataView(buffer);
+  if (data.byteLength < 26 || data.getUint32(0) !== 0x52494646 ||
+      data.getUint32(4, true) + 8 !== data.byteLength || data.getUint32(8) !== 0x57454250) return null;
+
+  let offset = 12;
+  let profile = new Uint8Array(buffer, 0, 0);
+  if (data.getUint32(offset) === 0x56503858) {
+    if (data.byteLength < 48 || data.getUint32(16, true) !== 10 ||
+        data.getUint32(20) !== 0x20000000 || data.getUint32(30) !== 0x49434350) return null;
+    const length = data.getUint32(34, true);
+    offset = 38 + length + length % 2;
+    if (!length || offset + 8 > data.byteLength || (length % 2 && data.getUint8(offset - 1) !== 0)) return null;
+    profile = new Uint8Array(buffer, 38, length);
+  }
+  const chunk = data.getUint32(offset);
+  const length = data.getUint32(offset + 4, true);
+  if (!length || (chunk !== 0x56503820 && chunk !== 0x5650384c) ||
+      offset + 8 + length + length % 2 !== data.byteLength ||
+      (length % 2 && data.getUint8(data.byteLength - 1) !== 0)) return null;
+  return profile;
+}
+
+async function canReuseProfile(profile: Uint8Array, encoded: Blob) {
+  if (!profile.length) return true;
+  const browserProfile = stillWebPProfile(await encoded.arrayBuffer());
+  return browserProfile?.length === profile.length && profile.every((byte, i) => byte === browserProfile[i]);
 }
 
 async function encode(
@@ -71,8 +102,19 @@ export async function prepareImageReview(file: File): Promise<ImageReview> {
     if (!image.naturalWidth || !image.naturalHeight || image.naturalWidth * image.naturalHeight > 50_000_000) {
       throw new Error('A foto deve ter até 50 megapixels.');
     }
-    const { blob: thumbnailBlob, ...thumbnail } = await encode(image, 60 * KIB, 480, file.size);
-    const { blob: detailBlob, ...detail } = await encode(image, 300 * KIB, 1600, file.size);
+    const inputProfile = file.type === WEBP && file.size <= IMAGE_LIMITS.detail
+      ? stillWebPProfile(await file.arrayBuffer()) : null;
+    const optimize = async (limit: number, maxSide: number) => {
+      const encoded = await encode(image, limit, maxSide, file.size);
+      if (inputProfile && file.size < encoded.bytes && file.size <= limit &&
+          image.naturalWidth === encoded.width && image.naturalHeight === encoded.height &&
+          await canReuseProfile(inputProfile, encoded.blob)) {
+        return {...encoded, blob: file.slice(0, file.size, WEBP), bytes: file.size, savingsPercent: 0};
+      }
+      return encoded;
+    };
+    const { blob: thumbnailBlob, ...thumbnail } = await optimize(IMAGE_LIMITS.thumbnail, 480);
+    const { blob: detailBlob, ...detail } = await optimize(IMAGE_LIMITS.detail, 1600);
     const thumbnailUrl = URL.createObjectURL(thumbnailBlob);
     const detailUrl = URL.createObjectURL(detailBlob);
     let outputs: ReturnType<ImageReview['confirm']> | undefined = {

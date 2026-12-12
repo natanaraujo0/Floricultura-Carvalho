@@ -19,3 +19,5 @@ schema.sql
 /dist/
 /.aistudio/
 *.tsbuildinfo
+
+/.admin-build/
