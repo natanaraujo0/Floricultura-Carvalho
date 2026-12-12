@@ -13,3 +13,12 @@ produtos.csv*
 variacoes_produtos.csv*
 politicas_seguranca.csv*
 schema.sql
+
+# Local redesign and exported studio artifacts
+/node_modules/
+/dist/
+/.aistudio/
+*.tsbuildinfo
+
+/.admin-build/
+/admin/

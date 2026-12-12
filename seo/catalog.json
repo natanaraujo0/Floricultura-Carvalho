@@ -1,0 +1,278 @@
+[
+  {
+    "id": "2",
+    "name": "chocolate viermon ao leite",
+    "category": "Chocolates",
+    "description": "bom bom de chocolate ao leite com pralinê de castanha de cajú.",
+    "thumb": "d837a86ebb533d7f4bc1bb9457f3306b973a1b75c001dd4ddbd85b001813c66b.webp",
+    "price": 74.99
+  },
+  {
+    "id": "3",
+    "name": "buquê de rosas brancas",
+    "category": "Buquês especiais",
+    "description": "Buquê de Rosas Brancas elegância e Delicadeza Encante com a beleza e a delicadeza das rosas brancas. Um buquê encantador que transmite paz, pureza, amor sincero e sofisticação.",
+    "thumb": "b6afc354f9fc17be0dafc1198d25976d024bd937f3d2f3fe357887300679af90.webp",
+    "price": 129.99
+  },
+  {
+    "id": "4",
+    "name": "chocolate viermon-você é especial",
+    "category": "Chocolates",
+    "description": "bombom de chocolate ao leite crocante 84g",
+    "thumb": "241265a193405746c5cb67dc74e630b1ed5ff13336247338855747bd8dcf92de.webp",
+    "price": 59.99
+  },
+  {
+    "id": "5",
+    "name": "chocolate viermon zero açúcar",
+    "category": "Chocolates",
+    "description": "bombom de chocolate ao leite zero adição de açúcar",
+    "thumb": "a9a0226a15355a82e635982703c8e477a391225b7a8b6fe376ea36d17df775f5.webp",
+    "price": 74.99
+  },
+  {
+    "id": "6",
+    "name": "pelúcia com coração eu te amo 55cm",
+    "category": "Pelúcias",
+    "description": "linda pelúcia para presentear quem você ama",
+    "thumb": "8c837a508faba14a5333973465e8a444fe949faa5ad789456e6df614bf090c0b.webp",
+    "price": 139.99
+  },
+  {
+    "id": "7",
+    "name": "buquê de rosas coloridas",
+    "category": "Buquês especiais",
+    "description": "um buquê bem elegante para presentear quem você ama.",
+    "thumb": "29c4fbb28183b5c8ba0ad93836d8681c2b525a375249ddcf1593c3a3a628b144.webp",
+    "price": 149.99
+  },
+  {
+    "id": "8",
+    "name": "buquê de rosas",
+    "category": "Buquês",
+    "description": "buquê encanto de rosas vermelhas",
+    "thumb": "54b3752627ea867fa0b6ec0f16b14d4c42a5ac7b54a5c887b6eade610ca340ce.webp"
+  },
+  {
+    "id": "9",
+    "name": "coração eu te amo 30 cm",
+    "category": "Pelúcias",
+    "description": "pelúcia antialérgica 30cm com a frese escrita eu te amo",
+    "thumb": "a239aa7d7510dba97dd06a024a914d760b16425589d05d824270d20133d23442.webp",
+    "price": 79.99
+  },
+  {
+    "id": "10",
+    "name": "buquê de rosas",
+    "category": "Buquês especiais",
+    "description": "buquê na cor rosa na paleta de cores que o seu amor merece",
+    "thumb": "3e58aefa0fb95b0f3214cf45271a78a8c6970f3b2fd2005221b02f1b277635ed.webp",
+    "price": 129.99
+  },
+  {
+    "id": "11",
+    "name": "botão de rosas vermelhas",
+    "category": "Botões de flores",
+    "description": "lindo botão de rosas vermelhas e laço acetinado",
+    "thumb": "7f0060871cbea884220fc646c7629daf300e1649c77ab582bacb9681aeb94992.webp",
+    "price": 49.99
+  },
+  {
+    "id": "12",
+    "name": "buquê de rosas coloridas e laço dourado",
+    "category": "Buquês",
+    "description": "buquê de rosas vermelhas e rosas com tom de elegância e sofisticação",
+    "thumb": "55c8149f4f71f661d92ff3ea79d39f234bbecc71b6ba104af1b4f201b4347911.webp"
+  },
+  {
+    "id": "13",
+    "name": "buquê vermelho com rosas amorosas",
+    "category": "Buquês especiais",
+    "description": "buquê vermelho com elegância que a sua amada merece",
+    "thumb": "ab5e3cf1153fe7d8c6abf84585d606521459658c97f494b16f872d46a0a9d372.webp",
+    "price": 99.99
+  },
+  {
+    "id": "14",
+    "name": "buquê vermelho elegante",
+    "category": "Buquês",
+    "description": "buquê vermelho com a elegância que sua amada merece",
+    "thumb": "ab5e3cf1153fe7d8c6abf84585d606521459658c97f494b16f872d46a0a9d372.webp"
+  },
+  {
+    "id": "16",
+    "name": "pétalas de amor",
+    "category": "Botões de flores",
+    "description": "pétalas de rosas eternas para o momento romântico com a sua amada",
+    "thumb": "3cebe19478c7bbe3c0d5620201e3061bea1bf74b27e888b46662aeb7bf78e5f5.webp",
+    "price": 10
+  },
+  {
+    "id": "17",
+    "name": "buquê rosas luxuosas",
+    "category": "Buquês especiais",
+    "description": "buquê que tem um requinte de elegância e beleza",
+    "thumb": "f477dfa4177394531f6bd06fc0899881e55f83489da6ca4683834d7323b37e5d.webp",
+    "price": 199.99
+  },
+  {
+    "id": "18",
+    "name": "buquê amor em cada rosa",
+    "category": "Buquês especiais",
+    "description": "buquê para presentear quem você ama",
+    "thumb": "0502bd997c85c63aa9afa7e1525afebca4be8c40c6fdd5acca421d17d76efef8.webp",
+    "price": 129.99
+  },
+  {
+    "id": "20",
+    "name": "buquê amor em detalhes",
+    "category": "Buquês especiais",
+    "description": "lindo buquê para demonstrar o amor a sua amada",
+    "thumb": "8efa5ce6fb73987e802184ea81fa46c094a9fe3c07120201e3e3ea4b0dd155e0.webp",
+    "price": 99.99
+  },
+  {
+    "id": "21",
+    "name": "buquê harmonia de rosas",
+    "category": "Buquês especiais",
+    "description": "um encontro de cores, sentimentos e delicadeza",
+    "thumb": "118aa3ca307f709a21a9ad2db7e471ca2d122433c2ebc79ac67875640d6fabea.webp",
+    "price": 179.99
+  },
+  {
+    "id": "22",
+    "name": "buquê dueto de amor",
+    "category": "Botões de flores",
+    "description": "Duas rosas, dois sentimentos e uma linda forma de demonstrar amor ❤️🌹",
+    "thumb": "0c07c950d3823a294807798931249c29c4309f5b2ce04005b6b201cd0b31f62f.webp",
+    "price": 59.99
+  },
+  {
+    "id": "23",
+    "name": "buquê amor em flor",
+    "category": "Buquês especiais",
+    "description": "Que a intensidade das rosas represente o meu amor, e a luz do girassol lembre o quanto você ilumina a minha vida",
+    "thumb": "714264185d18fd7aa780347b8b94d40d4e79bf3c2ea228f1727eaa2b14fc5901.webp",
+    "price": 180
+  },
+  {
+    "id": "24",
+    "name": "caixa de chocolate viermon 72g",
+    "category": "Chocolates",
+    "description": "o amor em uma forma doce",
+    "thumb": "48a11d3983d57839369ca0ae7f2f58b40396804a50b9cda5497ef48cd72243e0.webp",
+    "price": 44.99
+  },
+  {
+    "id": "25",
+    "name": "chocolate ao leite viermon 104g",
+    "category": "Chocolates",
+    "description": "chocolates ao leite em forma de coração",
+    "thumb": "5524b48536260d9bc60bc25d7919740ce24e0969423182a2191b8eec4d9b6b6e.webp",
+    "price": 49.99
+  },
+  {
+    "id": "26",
+    "name": "chocolate viermon linquita 100g",
+    "category": "Chocolates",
+    "description": "chocolate ao leite viermon",
+    "thumb": "a14a9733f1c7445e775b77a422d6242b01c11a2ab090123c70fd242c53a624dd.webp",
+    "price": 49.99
+  },
+  {
+    "id": "27",
+    "name": "caixa de chocolate zero açúcar viermon linquita 80g",
+    "category": "Chocolates",
+    "description": "chocolate zero açúcar",
+    "thumb": "6e39de5dd337fe3c6dfda1582845d31be2e152a0f416a7d7cad16410de1d7c53.webp",
+    "price": 49.99
+  },
+  {
+    "id": "28",
+    "name": "caixa de chocolate viermon com amor",
+    "category": "Chocolates",
+    "description": "bombom de chocolate viermon",
+    "thumb": "65be1af293bf8da9e7ab54a45045d72bf0c10c4652c84060e95dd87d41900763.webp",
+    "price": 39.99
+  },
+  {
+    "id": "29",
+    "name": "chocolates viermon te amo 80g",
+    "category": "Chocolates",
+    "description": "chocolate ao leite com requintes de amor",
+    "thumb": "1fa4c1cb359b13c95ba4456ee2906fc04b9ad8f8ae41c278dfa86e5993b780a4.webp",
+    "price": 59.99
+  },
+  {
+    "id": "30",
+    "name": "chocolates viermon te amo 80g",
+    "category": "Chocolates",
+    "description": "chocolate ao leite com amor e ternura",
+    "thumb": "a4f3810a4b1d9a4dcc53cf6645ac89eb168ea88e907ee072c03d5b00baedce94.webp",
+    "price": 59.99
+  },
+  {
+    "id": "31",
+    "name": "chocolates viermon intenso 70% cacau 90g",
+    "category": "Chocolates",
+    "description": "amor intenso em forma de chocolate",
+    "thumb": "852f321a21df57b861e26daba0e057d52c4515dcceed3053607670b49b772d1f.webp",
+    "price": 74.99
+  },
+  {
+    "id": "32",
+    "name": "chocolate viermon 62g",
+    "category": "Chocolates",
+    "description": "bombom de chocolate ao leite",
+    "thumb": "9609583aa45e3d2db63b6464cbb8f0e040004feb886bceb7b9be6d106563b171.webp",
+    "price": 39.99
+  },
+  {
+    "id": "33",
+    "name": "chocolates meu amor 62g",
+    "category": "Chocolates",
+    "description": "bombom de chocolate ao leite amor meu",
+    "thumb": "9f6e809d88ba71c15fc2040ba6c3e1ae0ca44ab99f48ce8045cd274add7bd0bb.webp",
+    "price": 39.99
+  },
+  {
+    "id": "34",
+    "name": "caixa de chocolate linquita viermon 100g",
+    "category": "Chocolates",
+    "description": "o amor em gesto de presente",
+    "thumb": "fcacdf3ba58c8eba300504fe7aaf554698a07941aca59ba9fca4cd659f5791f2.webp",
+    "price": 49.99
+  },
+  {
+    "id": "35",
+    "name": "barra de chocolate viermon 70% cacau premium 70g",
+    "category": "Chocolates",
+    "description": "chocolate ao leite com castanhas e amêndoas",
+    "thumb": "cadc989ca1f9ee631a609a1aecc1ac1b9fd62a11443ee25e8bbfe4902c5181da.webp",
+    "price": 34.99
+  },
+  {
+    "id": "36",
+    "name": "barra de chocolate ao leite viermon 40g",
+    "category": "Chocolates",
+    "description": "chocolate ao leite com toque de amor",
+    "thumb": "79e36d6c154e8db2ed992fdf075d94a7f4afb55acb42b281ea9c9033800357d7.webp",
+    "price": 27.99
+  },
+  {
+    "id": "37",
+    "name": "buquê vermelho desejo",
+    "category": "Buquês",
+    "description": "Rosas que traduzem a paixão e encantam o coração.",
+    "thumb": "28f31f9a7caa83ffe8f50355b5ba7c3078f000ea85dd14c790e781b99e9eb5be.webp"
+  },
+  {
+    "id": "39",
+    "name": "Buquê vermelho desejo",
+    "category": "Buquês especiais",
+    "description": "Rosas que traduzem a paixão e encantam o coração.",
+    "thumb": "28f31f9a7caa83ffe8f50355b5ba7c3078f000ea85dd14c790e781b99e9eb5be.webp",
+    "price": 129.99
+  }
+]
