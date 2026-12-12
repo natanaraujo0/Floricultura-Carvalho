@@ -1,14 +1,239 @@
 {
   "headers": [
     {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(), geolocation=()"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://fqfdqqbjqmteiteywdpf.supabase.co; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+        }
+      ]
+    },
+    {
       "source": "/assets/catalog/:path*",
       "headers": [
-        { "key": "Cache-Control", "value": "public, max-age=2592000, immutable" }
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=2592000, immutable"
+        }
       ]
     }
   ],
   "redirects": [
-    { "source": "/produtos", "destination": "/", "permanent": true },
-    { "source": "/produtos/", "destination": "/", "permanent": true }
-  ]
+    {
+      "source": "/produto/15",
+      "destination": "/produto/13",
+      "permanent": true
+    },
+    {
+      "source": "/",
+      "destination": "/produto/13",
+      "permanent": true,
+      "has": [
+        {
+          "type": "query",
+          "key": "produto",
+          "value": "15"
+        }
+      ]
+    },
+    {
+      "source": "/produtos",
+      "destination": "/produto/13",
+      "permanent": true,
+      "has": [
+        {
+          "type": "query",
+          "key": "produto",
+          "value": "15"
+        }
+      ]
+    },
+    {
+      "source": "/produtos/",
+      "destination": "/produto/13",
+      "permanent": true,
+      "has": [
+        {
+          "type": "query",
+          "key": "produto",
+          "value": "15"
+        }
+      ]
+    },
+    {
+      "source": "/produto/19",
+      "destination": "/produto/18",
+      "permanent": true
+    },
+    {
+      "source": "/",
+      "destination": "/produto/18",
+      "permanent": true,
+      "has": [
+        {
+          "type": "query",
+          "key": "produto",
+          "value": "19"
+        }
+      ]
+    },
+    {
+      "source": "/produtos",
+      "destination": "/produto/18",
+      "permanent": true,
+      "has": [
+        {
+          "type": "query",
+          "key": "produto",
+          "value": "19"
+        }
+      ]
+    },
+    {
+      "source": "/produtos/",
+      "destination": "/produto/18",
+      "permanent": true,
+      "has": [
+        {
+          "type": "query",
+          "key": "produto",
+          "value": "19"
+        }
+      ]
+    },
+    {
+      "source": "/produto/38",
+      "destination": "/produto/39",
+      "permanent": true
+    },
+    {
+      "source": "/",
+      "destination": "/produto/39",
+      "permanent": true,
+      "has": [
+        {
+          "type": "query",
+          "key": "produto",
+          "value": "38"
+        }
+      ]
+    },
+    {
+      "source": "/produtos",
+      "destination": "/produto/39",
+      "permanent": true,
+      "has": [
+        {
+          "type": "query",
+          "key": "produto",
+          "value": "38"
+        }
+      ]
+    },
+    {
+      "source": "/produtos/",
+      "destination": "/produto/39",
+      "permanent": true,
+      "has": [
+        {
+          "type": "query",
+          "key": "produto",
+          "value": "38"
+        }
+      ]
+    },
+    {
+      "source": "/",
+      "destination": "/produto/:indexedProduct",
+      "permanent": true,
+      "has": [
+        {
+          "type": "query",
+          "key": "produto",
+          "value": "(?<indexedProduct>2|3|4|5|6|7|8|9|10|11|12|13|14|16|17|18|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|39)"
+        }
+      ]
+    },
+    {
+      "source": "/produtos",
+      "destination": "/produto/:indexedProduct",
+      "permanent": true,
+      "has": [
+        {
+          "type": "query",
+          "key": "produto",
+          "value": "(?<indexedProduct>2|3|4|5|6|7|8|9|10|11|12|13|14|16|17|18|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|39)"
+        }
+      ]
+    },
+    {
+      "source": "/produtos/",
+      "destination": "/produto/:indexedProduct",
+      "permanent": true,
+      "has": [
+        {
+          "type": "query",
+          "key": "produto",
+          "value": "(?<indexedProduct>2|3|4|5|6|7|8|9|10|11|12|13|14|16|17|18|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|39)"
+        }
+      ]
+    },
+    {
+      "source": "/produtos",
+      "destination": "/?produto=:productId",
+      "permanent": true,
+      "has": [
+        {
+          "type": "query",
+          "key": "produto",
+          "value": "(?<productId>[0-9]+)"
+        }
+      ]
+    },
+    {
+      "source": "/produtos/",
+      "destination": "/?produto=:productId",
+      "permanent": true,
+      "has": [
+        {
+          "type": "query",
+          "key": "produto",
+          "value": "(?<productId>[0-9]+)"
+        }
+      ]
+    },
+    {
+      "source": "/produtos",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/produtos/",
+      "destination": "/",
+      "permanent": true
+    }
+  ],
+  "cleanUrls": true,
+  "git": {
+    "deploymentEnabled": {
+      "revisao-layout-painel-09": false
+    }
+  }
 }
