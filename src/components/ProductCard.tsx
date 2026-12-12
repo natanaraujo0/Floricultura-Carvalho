@@ -79,8 +79,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           />
         ) : null}
 
+        {product.isFeatured && (
+          <span className="pointer-events-none absolute top-1 left-1 z-10 whitespace-nowrap rounded bg-[#EAB308] px-1 py-0.5 text-[10px] font-bold leading-tight text-[#302000] min-[360px]:px-1.5 sm:top-2 sm:left-2 sm:px-2 sm:text-[11px]">
+            <span aria-hidden="true">★ </span>DESTAQUE
+          </span>
+        )}
+
         {/* Discreet Favorite & Share Quick Controls */}
-        <div className="absolute top-2 right-2 flex items-center gap-1.5">
+        <div className={`absolute top-2 right-2 flex items-center gap-1.5 ${product.isFeatured ? "max-sm:flex-col max-[359px]:right-1" : ""}`}>
           <button
             type="button"
             onClick={(e) => {

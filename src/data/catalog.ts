@@ -83,7 +83,7 @@ export function isProductId(value: unknown): value is string {
   return typeof value === 'string' && Number.isSafeInteger(Number(value)) && String(Number(value)) === value;
 }
 
-export function normalizeProduct(row: Record<string, unknown>): Product | null {
+export function normalizeProduct(row: Record<string, unknown>, useFeaturedFlag = false): Product | null {
   const id = String(row.id ?? '');
   if (!isProductId(id) || row.disponivel !== true || typeof row.nome !== 'string' || typeof row.categoria !== 'string') return null;
   const name = row.nome.replace(/[\s\u0000-\u001f\u007f]+/g, ' ').trim();
@@ -97,7 +97,10 @@ export function normalizeProduct(row: Record<string, unknown>): Product | null {
   return {
     id, name, category: idCategory, categoryLabel: category?.label ?? label,
     shortDescription: description, fullDescription: description,
-    basePrice, isBestseller: idCategory === 'mais-vendidos', priceFrom: idCategory === 'buques',
+    basePrice,
+    isBestseller: useFeaturedFlag ? row.is_best_seller === true : idCategory === 'mais-vendidos',
+    isFeatured: useFeaturedFlag ? row.is_featured === true : idCategory === 'mais-vendidos',
+    priceFrom: idCategory === 'buques',
     colors: flowerColors(idCategory, name + ' ' + description),
     stemTiers: idCategory === 'buques' ? ROSE_TIERS : undefined,
     includes: [], availabilityNote: '',

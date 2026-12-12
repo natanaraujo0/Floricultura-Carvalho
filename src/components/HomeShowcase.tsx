@@ -7,6 +7,7 @@ import { ProductCard } from './ProductCard';
 interface HomeShowcaseProps {
   activeCategory: CategoryId;
   products: Product[];
+  bestsellers: Product[];
   showBestsellers: boolean;
   favoriteIds: string[];
   onToggleFavorite: (productId: string) => void;
@@ -17,6 +18,7 @@ interface HomeShowcaseProps {
 export const HomeShowcase: React.FC<HomeShowcaseProps> = ({
   activeCategory,
   products,
+  bestsellers,
   showBestsellers,
   favoriteIds,
   onToggleFavorite,
@@ -24,10 +26,11 @@ export const HomeShowcase: React.FC<HomeShowcaseProps> = ({
   onSelectProduct,
 }) => {
   const groups = STOREFRONT_CATEGORIES.flatMap(category => {
-    const cover = products.find(product => product.category === category.id);
+    const cover = category.id === 'mais-vendidos'
+      ? bestsellers[0]
+      : products.find(product => product.category === category.id);
     return cover ? [{ ...category, cover }] : [];
   });
-  const bestsellers = products.filter(product => product.category === 'mais-vendidos');
   return (
     <>
       {/* "Encontre o presente perfeito" — Standardized Circular Categories */}

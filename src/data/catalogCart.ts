@@ -1,11 +1,12 @@
 import type { CartItem, Product } from '../types';
 import { asChocolate, formatBRL, isProductId } from './catalog';
+import { canonicalProductId } from './catalogFeatures';
 
 export const CARD_LIMIT = 140;
 export const CART_KEY = 'floricultura_carvalho_catalog_cart_v1';
 const LEGACY_KEY = 'floricultura-carvalho-cart-v1';
 
-export type CartSelection = Pick<CartItem, 'productId' | 'quantity' | 'selectedColor' | 'selectedStems' | 'cardMessage'> & {
+export type CartSelection = Pick<CartItem, 'productId' | 'quantity' | 'selectedColor' | 'selectedStems' | 'cardMessage' | 'needsColor'> & {
   addons: { id: string }[];
 };
 
@@ -46,6 +47,7 @@ function readSelections(raw: unknown, legacy = false): CartSelection[] {
     return [{
       productId, quantity: entry.quantity,
       selectedColor: typeof color === 'string' ? color : undefined,
+      needsColor: entry.needsColor === true ? true : undefined,
       selectedStems: typeof stems === 'string' ? stems : undefined,
       cardMessage: cardText(entry.cardMessage),
       addons: Array.isArray(entry.addons)
@@ -70,7 +72,7 @@ export function saveCart(items: CartItem[]) {
 }
 
 export function cartIds(items: CartSelection[]) {
-  return [...new Set(items.flatMap(item => [item.productId, ...item.addons.map(addon => addon.id)]))];
+  return [...new Set(items.flatMap(item => [canonicalProductId(item.productId), ...item.addons.map(addon => addon.id)]))];
 }
 
 function securePhoto(value?: string) {
@@ -84,12 +86,14 @@ function securePhoto(value?: string) {
 export function reconcileCart(items: CartSelection[], lookup: (id: string) => Product | undefined): CartItem[] {
   const result: CartItem[] = [];
   for (const item of items) {
-    const product = lookup(item.productId);
+    const canonical = canonicalProductId(item.productId);
+    const product = lookup(canonical);
     if (!product || !Number.isSafeInteger(item.quantity) || item.quantity < 1) continue;
     const tier = product.stemTiers?.find(option => option.label === item.selectedStems);
     if (product.stemTiers && !tier) continue;
     const color = product.colors?.find(option => option.label === item.selectedColor);
-    if (product.colors && !color) continue;
+    const needsColor = product.colors && !color && (canonical !== item.productId || item.needsColor === true);
+    if (product.colors && !color && !needsColor) continue;
     const base = priceCents(tier?.price ?? product.basePrice);
     if (base === null) continue;
     const addons = [...new Set(item.addons.map(addon => addon.id))].sort().flatMap(id => {
@@ -105,7 +109,7 @@ export function reconcileCart(items: CartSelection[], lookup: (id: string) => Pr
       selectedStems: tier?.label, cardMessage: cardText(item.cardMessage), addons,
     };
     const line: CartItem = {
-      ...selection, cartKey: selectionKey(selection), productName: product.name,
+      ...selection, needsColor: needsColor ? true : undefined, cartKey: selectionKey(selection), productName: product.name,
       categoryLabel: product.categoryLabel, image: product.image,
       originalImage: securePhoto(product.originalImage), illustrationVariant: product.illustrationVariant,
       unitPriceCents: base + addons.reduce((sum, addon) => sum + addon.priceCents, 0),

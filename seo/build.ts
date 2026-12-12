@@ -38,8 +38,23 @@ const floricultura = {
   },
 };
 
-export function storefrontSeo(root: string): { plugin: Plugin; ids: string[]; qualifiers: Record<string, string> } {
-  const products = JSON.parse(readFileSync(resolve(root, 'seo/catalog.json'), 'utf8')) as SnapshotProduct[];
+export function storefrontSeo(root: string): { plugin: Plugin; ids: string[]; qualifiers: Record<string, string>; aliases: Record<string, string> } {
+  const snapshot = JSON.parse(readFileSync(resolve(root, 'seo/catalog.json'), 'utf8')) as SnapshotProduct[];
+  const aliases = JSON.parse(readFileSync(resolve(root, 'seo/featured-aliases.json'), 'utf8')) as Record<string, string>;
+  const conditional = JSON.parse(readFileSync(resolve(root, 'seo/featured-aliases-pending.json'), 'utf8')) as Record<string, string>;
+  const config = JSON.parse(readFileSync(resolve(root, 'vercel.json'), 'utf8')) as { cleanUrls?: boolean; redirects: { source: string; destination: string; has?: { type: string; key: string; value: string }[] }[] };
+  const [pendingId, pendingTarget] = Object.entries(conditional)[0];
+  const pendingRoute = config.redirects.some(rule =>
+    rule.source === '/produto/' + pendingId && rule.destination === '/produto/' + pendingTarget
+  );
+  if (pendingRoute) {
+    if (snapshot.some(product => product.id === pendingId) || !snapshot.some(product => product.id === pendingTarget)) {
+      throw new Error('Snapshot incompatível com a confirmação de 19 → 18.');
+    }
+    aliases[pendingId] = pendingTarget;
+  }
+  const demo = process.env.FLORICULTURA_FEATURED_DEMO === '1';
+  const products = demo ? snapshot.filter(product => !Object.hasOwn(aliases, product.id)) : snapshot;
   const ids = products.map(product => product.id);
   const grouped = new Map<string, SnapshotProduct[]>();
   for (const product of products) {
@@ -55,13 +70,27 @@ export function storefrontSeo(root: string): { plugin: Plugin; ids: string[]; qu
     }
   }
   const indexed = process.env.VERCEL === '1' && process.env.VERCEL_ENV === 'production';
-  const config = JSON.parse(readFileSync(resolve(root, 'vercel.json'), 'utf8')) as { cleanUrls?: boolean; redirects: { source: string; destination: string; has?: { type: string; key: string; value: string }[] }[] };
-  const capture = '(?<indexedProduct>' + ids.join('|') + ')';
+  const capture = '(?<indexedProduct>' + snapshot.map(product => product.id).join('|') + ')';
   if (!ids.length || new Set(ids).size !== ids.length || ids.some(id => !/^[1-9]\d*$/u.test(id))
       || config.cleanUrls !== true || !['/', '/produtos', '/produtos/'].every(source =>
         config.redirects.some(rule => rule.source === source && rule.destination === '/produto/:indexedProduct'
           && rule.has?.some(match => match.type === 'query' && match.key === 'produto' && match.value === capture)))) {
     throw new Error('Catálogo e rotas de SEO divergentes. Atualize com scripts/update-seo-catalog.mjs.');
+  }
+
+  const hasAliasRedirects = Object.entries(aliases).some(([oldId, target]) =>
+    config.redirects.some(rule => rule.source === '/produto/' + oldId && rule.destination === '/produto/' + target)
+  );
+  if (indexed && hasAliasRedirects && process.env.VITE_CATALOG_BEST_SELLER_FIELD !== '1') {
+    throw new Error('A publicação com redirecionamentos de aliases exige VITE_CATALOG_BEST_SELLER_FIELD=1.');
+  }
+  if (indexed && process.env.VITE_CATALOG_BEST_SELLER_FIELD === '1'
+      && Object.entries(aliases).some(([oldId, target]) => ids.includes(oldId) || !ids.includes(target)
+        || !config.redirects.some(rule => rule.source === '/produto/' + oldId && rule.destination === '/produto/' + target)
+        || !['/', '/produtos', '/produtos/'].every(source => config.redirects.some(rule =>
+          rule.source === source && rule.destination === '/produto/' + target
+            && rule.has?.some(match => match.type === 'query' && match.key === 'produto' && match.value === oldId))))) {
+    throw new Error('Atualize o snapshot com --featured-aliases antes de ativar a migração em produção.');
   }
 
   const homeUrl = SITE_ORIGIN + '/';
@@ -104,6 +133,7 @@ export function storefrontSeo(root: string): { plugin: Plugin; ids: string[]; qu
   return {
     ids,
     qualifiers,
+    aliases,
     plugin: {
       name: 'storefront-seo',
       apply: 'build',

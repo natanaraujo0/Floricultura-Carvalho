@@ -4,6 +4,7 @@ import type { CategoryId, ChocolateAddon, Product } from '../types';
 
 export function useCatalog(visible: boolean, category: CategoryId, search: string, promoOnly: boolean, suggest: boolean) {
   const [home, setHome] = useState<Product[]>([]);
+  const [bestsellers, setBestsellers] = useState<Product[]>([]);
   const [homeStatus, setHomeStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [listAll, setListAll] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -26,7 +27,8 @@ export function useCatalog(visible: boolean, category: CategoryId, search: strin
     let active = true;
     Promise.allSettled(HOME_CATEGORIES.map(id => catalogRepository.preview(id))).then(pages => {
       if (!active) return;
-      setHome(HOME_CATEGORIES.flatMap(id => catalogRepository.cachedPreview(id)));
+      setHome(HOME_CATEGORIES.filter(id => id !== 'mais-vendidos').flatMap(id => catalogRepository.cachedPreview(id)));
+      setBestsellers(catalogRepository.cachedPreview('mais-vendidos'));
       setHomeStatus(pages.some(page => page.status === 'rejected') ? 'error' : 'ready');
     });
     return () => { active = false; };
@@ -56,7 +58,7 @@ export function useCatalog(visible: boolean, category: CategoryId, search: strin
 
   const products = promoOnly ? [] : grouped ? home : found.key === key ? found.products : [];
   return {
-    home, homeReady: homeStatus !== 'loading', grouped, products, listAll, chocolates,
+    home, bestsellers, homeReady: homeStatus !== 'loading', grouped, products, listAll, chocolates,
     availableCategories: [...new Set([...home, ...products].map(product => product.category))],
     unavailable: !promoOnly && (grouped ? homeStatus === 'error' : found.key === key && found.error),
     loading: !promoOnly && (grouped ? homeStatus === 'loading' : found.key !== key || found.count !== count),

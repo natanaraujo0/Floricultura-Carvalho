@@ -5,6 +5,31 @@ const input = process.argv[2];
 if (!input) throw new Error('Uso: node scripts/update-seo-catalog.mjs caminho/catalogo-publico.json');
 const fromRoot = path => new URL('../' + path, import.meta.url);
 const load = path => readFileSync(fromRoot(path), 'utf8');
+const config = JSON.parse(load('vercel.json'));
+const aliases = JSON.parse(load('seo/featured-aliases.json'));
+const candidate = JSON.parse(load('seo/featured-aliases-pending.json'));
+const rollback = process.argv.includes('--without-featured-aliases');
+const confirmed = process.argv.includes('--confirm-19-18');
+if (rollback && confirmed) throw new Error('A reversão e a confirmação não podem ser usadas juntas.');
+const [candidateId, candidateTarget] = Object.entries(candidate)[0];
+const alreadyConfirmed = config.redirects.some(rule =>
+  rule.source === '/produto/' + candidateId && rule.destination === '/produto/' + candidateTarget
+);
+const accepted = confirmed || (!rollback && alreadyConfirmed);
+const active = { ...aliases, ...(accepted ? candidate : {}) };
+const ruleForPairs = pairs => pairs.flatMap(([oldId, target]) => [
+  { source: '/produto/' + oldId, destination: '/produto/' + target, permanent: true },
+  ...['/', '/produtos', '/produtos/'].map(source => ({
+    source, destination: '/produto/' + target, permanent: true,
+    has: [{ type: 'query', key: 'produto', value: oldId }],
+  })),
+]);
+const aliasRules = ruleForPairs(Object.entries({ ...aliases, ...candidate }));
+function isAliasRule(rule) {
+  return aliasRules.some(alias => rule.source === alias.source && rule.destination === alias.destination
+    && (rule.has?.[0]?.value ?? null) === (alias.has?.[0]?.value ?? null));
+}
+const enableAliases = !rollback && (confirmed || process.argv.includes('--featured-aliases') || config.redirects.some(isAliasRule));
 const rows = JSON.parse(readFileSync(input, 'utf8'));
 if (!Array.isArray(rows) || !rows.length) throw new Error('Exporte o catálogo público como uma lista JSON com produtos.');
 const manifest = JSON.parse(load('assets/catalog-images.js').match(/Object\.freeze\(([\s\S]+)\);/)[1]);
@@ -21,7 +46,11 @@ function thumbnail(raw) {
   } catch {}
   return undefined;
 }
-const products = rows.filter(row => row?.disponivel === true).map(row => {
+const available = rows.filter(row => row?.disponivel === true);
+if (enableAliases && Object.entries(active).some(([, id]) => !available.some(row => String(row.id) === id))) {
+  throw new Error('Um produto de destino não está disponível. Nenhum arquivo foi atualizado.');
+}
+const products = available.filter(row => !enableAliases || !Object.hasOwn(active, String(row.id))).map(row => {
   const id = String(row.id ?? '');
   const name = text(row.nome);
   const category = text(row.categoria);
@@ -34,11 +63,11 @@ if (!products.length || new Set(products.map(p => p.id)).size !== products.lengt
   throw new Error('Catálogo público vazio ou com IDs duplicados.');
 }
 
-const config = JSON.parse(load('vercel.json'));
 const capture = '(?<indexedProduct>' + products.map(p => p.id).join('|') + ')';
-const previous = config.redirects.filter(rule => rule.destination !== '/produto/:indexedProduct');
+const previous = config.redirects.filter(rule => rule.destination !== '/produto/:indexedProduct' && !isAliasRule(rule));
 config.cleanUrls = true;
 config.redirects = [
+  ...(enableAliases ? ruleForPairs(Object.entries(active)) : []),
   ...['/', '/produtos', '/produtos/'].map(source => ({
     source, destination: '/produto/:indexedProduct', permanent: true,
     has: [{ type: 'query', key: 'produto', value: capture }],

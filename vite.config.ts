@@ -9,9 +9,13 @@ import { storefrontSeo } from './seo/build.ts';
 const root = fileURLToPath(new URL('.', import.meta.url));
 
 const seo = storefrontSeo(root);
+const featuredDemo = process.env.FLORICULTURA_FEATURED_DEMO === '1';
+if (featuredDemo && process.env.VERCEL) throw new Error('A demonstração é exclusiva da prévia local.');
 
 export default defineConfig({
   define: {
+    __FEATURED_DEMO__: JSON.stringify(featuredDemo),
+    __FEATURED_ALIASES__: JSON.stringify(seo.aliases),
     __INDEXED_PRODUCT_IDS__: JSON.stringify(seo.ids),
     __PRODUCT_TITLE_QUALIFIERS__: JSON.stringify(seo.qualifiers),
   },

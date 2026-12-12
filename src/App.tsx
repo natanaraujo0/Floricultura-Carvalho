@@ -7,7 +7,8 @@ import { useCatalog } from './data/useCatalog';
 import { CatalogImage } from './components/CatalogImage';
 import { readSavedCart, saveCart, reconcileCart, cartIds, mergeCart, selectionKey, lineCents, totalCents, formatCents, validTotal, type CartSelection } from './data/catalogCart';
 import { POLICY_LINKS, type PolicyDocType } from './data/policies';
-import { productFromUrl, productHref, productQualifier } from './data/productRoutes';
+import { productFromUrl, productHref, productQualifier, requestedProductFromUrl } from './data/productRoutes';
+import { canonicalProductId } from './data/catalogFeatures';
 import { HOME_TITLE, HOME_DESCRIPTION, SITE_ORIGIN, productTitle, productDescription } from './data/seoMetadata';
 import { Header } from './components/Header';
 import { Hero } from './components/Hero';
@@ -69,7 +70,7 @@ export default function App() {
       if (!saved) return [];
       const parsed: unknown = JSON.parse(saved);
       if (!Array.isArray(parsed)) return [];
-      return [...new Set(parsed.filter(isProductId))];
+      return [...new Set(parsed.filter(isProductId).map(canonicalProductId))];
     } catch {
       return [];
     }
@@ -159,7 +160,13 @@ export default function App() {
     let active = true;
     catalogRepository.loadByIds([deepLink]).then(([product]) => {
       if (!active) return;
-      if (product) { setSelectedProduct(product); setDeepLink(null); }
+      if (product) {
+        const url = new URL(window.location.href);
+        const requested = requestedProductFromUrl(url);
+        if (requested && requested !== product.id) window.history.replaceState(window.history.state, '', productHref(product.id));
+        setSelectedProduct(product);
+        setDeepLink(null);
+      }
       else setDetailUnavailable(true);
     }).catch(() => { if (active) setDetailUnavailable(true); });
     return () => { active = false; };
@@ -186,6 +193,11 @@ export default function App() {
     let active = true;
     catalogRepository.loadByIds(cartIds([...savedCart.current, ...savedCart.legacy]), true).then(() => {
       if (!active) return;
+      const hasMissingMigration = [...savedCart.current, ...savedCart.legacy].some(item => {
+        const id = canonicalProductId(item.productId);
+        return (id !== item.productId || item.needsColor) && !catalogRepository.getById(id);
+      });
+      if (hasMissingMigration) throw new Error('Produto migrado indisponível na consulta do catálogo.');
       const current = reconcileCart(savedCart.current, catalogRepository.getById);
       const legacy = reconcileCart(savedCart.legacy, catalogRepository.getById);
       const merged = mergeCart(current, legacy, true);
@@ -349,6 +361,17 @@ export default function App() {
   const handleAddChocolate = (addon: ChocolateAddon) => handleAddToCart(chocolateSelection(addon), false);
   const handleDecreaseChocolate = (addon: ChocolateAddon) => handleUpdateQuantity(selectionKey(chocolateSelection(addon)), -1);
 
+  const chooseCartColor = (key: string, color: string) => {
+    setCartItems(items => {
+      const item = items.find(line => line.cartKey === key && line.needsColor);
+      if (!item || !catalogRepository.getById(item.productId)?.colors?.some(option => option.label === color)) return items;
+      const [updated] = reconcileCart([{ ...item, selectedColor: color, needsColor: undefined }], catalogRepository.getById);
+      if (!updated) return items;
+      const next = mergeCart(items.filter(line => line.cartKey !== key), [updated]);
+      return validTotal(next) ? next : items;
+    });
+  };
+
   const verifyCart = () => {
     if (!cartReady) { setCartRetry(value => value + 1); return; }
     setCartMessage('Conferindo preço e disponibilidade…');
@@ -420,6 +443,7 @@ export default function App() {
 
             <HomeShowcase
               products={catalog.home}
+              bestsellers={catalog.bestsellers}
               showBestsellers={catalog.grouped}
               activeCategory={activeCategory}
               favoriteIds={favoriteIds}
@@ -472,6 +496,8 @@ export default function App() {
           onDeliveryChange={setDeliveryMethod}
           onClose={() => setIsCartOpen(false)}
           onUpdateQuantity={handleUpdateQuantity}
+          colorsForItem={id => catalogRepository.getById(id)?.colors?.map(option => option.label) ?? []}
+          onChooseColor={chooseCartColor}
           onRemoveItem={handleRemoveItem}
           onClearCart={handleClearCart}
         />}

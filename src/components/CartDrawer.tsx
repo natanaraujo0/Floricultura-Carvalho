@@ -19,6 +19,8 @@ interface CartDrawerProps {
   onDeliveryChange: (method: DeliveryMethod) => void;
   onClose: () => void;
   onUpdateQuantity: (cartKey: string, delta: number) => void;
+  colorsForItem: (id: string) => string[];
+  onChooseColor: (cartKey: string, color: string) => void;
   onRemoveItem: (cartKey: string) => void;
   onClearCart: () => void;
 }
@@ -36,6 +38,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   onDeliveryChange,
   onClose,
   onUpdateQuantity,
+  colorsForItem,
+  onChooseColor,
   onRemoveItem,
   onClearCart,
 }) => {
@@ -125,8 +129,10 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     whatsappMessage
   )}`;
 
+  const colorPending = items.some(item => item.needsColor);
+
   const handleCopySummary = async () => {
-    if (!deliveryMethod || !items.length || !cartReady) return;
+    if (!deliveryMethod || !items.length || !cartReady || colorPending) return;
     if (!isCartFresh()) { onVerifyCart(); return; }
     try {
       await navigator.clipboard.writeText(whatsappMessage);
@@ -183,7 +189,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
   if (!isOpen) return null;
 
-  const canCheckout = cartReady && items.length > 0 && deliveryMethod !== null;
+  const canCheckout = cartReady && items.length > 0 && deliveryMethod !== null && !colorPending;
 
   return (
     <div
@@ -277,6 +283,21 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                           <Trash2 className="h-4 w-4" />
                         </button>
                       </div>
+
+                      {item.needsColor && (
+                        <label className="mt-2 block text-xs font-semibold text-[#22332B]">
+                          Escolha a cor das rosas
+                          <select
+                            className="mt-1 block w-full rounded-lg border border-[#344C42]/25 bg-white px-2 py-2"
+                            aria-label={`Cor das rosas para ${item.productName}`}
+                            value=""
+                            onChange={event => onChooseColor(item.cartKey, event.target.value)}
+                          >
+                            <option value="" disabled>Selecione uma cor</option>
+                            {colorsForItem(item.productId).map(color => <option key={color} value={color}>{color}</option>)}
+                          </select>
+                        </label>
+                      )}
 
                       {(item.selectedColor || item.selectedStems) && (
                         <p className="mt-0.5 text-xs font-medium text-[#4A5B52]">
@@ -465,6 +486,10 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   </svg>
                   <span>Finalizar pedido pelo WhatsApp</span>
                 </a>
+              ) : colorPending ? (
+                <p role="status" className="rounded-xl border border-[#DFC5A0]/50 px-4 py-3 text-center text-xs text-[#DFC5A0]">
+                  Escolha a cor das rosas dos itens pendentes para finalizar o pedido.
+                </p>
               ) : (
                 <button
                   type="button"

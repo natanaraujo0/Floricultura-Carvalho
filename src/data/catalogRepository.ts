@@ -1,11 +1,12 @@
 import { CATEGORIES, STOREFRONT_CATEGORIES, asChocolate, foldText, isProductId, normalizeProduct } from './catalog';
 import { SUPABASE_PUBLIC_KEY, SUPABASE_URL } from './publicConfig';
 import type { CategoryId, Product } from '../types';
+import { featuredDemo, migratedProductIds, useFeaturedFlag } from './catalogFeatures';
 
 export const PREVIEW_SIZE = 4;
 export const PAGE_SIZE = 12;
 const FRESHNESS_MS = 5 * 60_000;
-const FIELDS = 'id,nome,descricao,preco,categoria,imagem_url,disponivel';
+const BASE_FIELDS = 'id,nome,descricao,preco,categoria,imagem_url,disponivel';
 const accentClasses: Record<string, string> = { a: '[aáàâãä]', e: '[eéèêë]', i: '[iíìîï]', o: '[oóòôõö]', u: '[uúùûü]', c: '[cç]', n: '[nñ]' };
 function accentPattern(term: string): string {
   return Array.from(foldText(term), char => accentClasses[char] ?? char.replace(/[.*+?^$\x7b\x7d()|[\]\\]/g, '\\$&')).join('');
@@ -38,20 +39,27 @@ export function createCatalogRepository(fetcher: typeof fetch = (...args) => fet
   const records = new Map<string, Stored>();
   const feeds = new Map<string, Feed>();
   const pendingIds = new Map<string, Promise<void>>();
+  const demoOptions = featuredDemo ? new URLSearchParams(window.location.search) : null;
 
   async function request(filters: Record<string, string>, limit: number, offset = 0) {
     const params = new URLSearchParams({
-      select: FIELDS, disponivel: 'eq.true', order: 'id.asc', ...filters,
+      select: useFeaturedFlag ? BASE_FIELDS + ',is_best_seller,is_featured' : BASE_FIELDS,
+      disponivel: 'eq.true', order: 'id.asc', ...filters,
       limit: String(limit), offset: String(offset),
     });
-    const response = await fetcher(SUPABASE_URL + '/rest/v1/produtos?' + params, {
-      headers: { apikey: SUPABASE_PUBLIC_KEY },
+    const demoBestsellers = demoOptions?.get('mais-vendidos') ?? demoOptions?.get('destaques');
+    const demoBadges = demoOptions?.get('selos');
+    if (demoBestsellers != null) params.set('demo_flags', demoBestsellers);
+    if (demoBadges != null) params.set('demo_badges', demoBadges);
+    const endpoint = featuredDemo ? '/__demo/produtos' : SUPABASE_URL + '/rest/v1/produtos';
+    const response = await fetcher(endpoint + '?' + params, {
+      headers: featuredDemo ? undefined : { apikey: SUPABASE_PUBLIC_KEY },
       signal: AbortSignal.timeout(12_000), cache: 'no-store', redirect: 'error',
     });
     if (!response.ok) throw new Error('Não foi possível consultar o catálogo.');
     const raw: unknown = await response.json();
     if (!Array.isArray(raw)) throw new Error('Resposta inválida do catálogo.');
-    const products = raw.map(row => row && typeof row === 'object' ? normalizeProduct(row) : null);
+    const products = raw.map(row => row && typeof row === 'object' ? normalizeProduct(row, useFeaturedFlag) : null);
     if (products.some(product => product === null)) throw new Error('O catálogo retornou registros inválidos.');
     const checkedAt = Date.now();
     const valid = products.filter((product): product is Product => product !== null);
@@ -66,8 +74,10 @@ export function createCatalogRepository(fetcher: typeof fetch = (...args) => fet
 
   function filtersFor(category: CategoryId, search: string): Record<string, string> {
     const filters: Record<string, string> = {};
+    if (migratedProductIds.length) filters.id = 'not.in.(' + migratedProductIds.join(',') + ')';
     const label = CATEGORIES.find(item => item.id === category)?.label;
-    if (category !== 'todos' && label) filters.categoria = 'imatch.^[[:space:]]*' + accentPattern(label) + '[[:space:]]*$';
+    if (category === 'mais-vendidos' && useFeaturedFlag) filters.is_best_seller = 'eq.true';
+    else if (category !== 'todos' && label) filters.categoria = 'imatch.^[[:space:]]*' + accentPattern(label) + '[[:space:]]*$';
     if (search) {
       const term = quoted(accentPattern(search));
       filters.or = '(nome.imatch.' + term + ',descricao.imatch.' + term + ',categoria.imatch.' + term + ')';
@@ -85,6 +95,9 @@ export function createCatalogRepository(fetcher: typeof fetch = (...args) => fet
     }
     const filters = filtersFor(category, term);
     if (priced) filters.preco = 'gte.0.01';
+    if (useFeaturedFlag && !priced && !['todos', 'mais-vendidos'].includes(category)) {
+      filters.order = 'is_featured.desc,id.asc';
+    }
     const feed: Feed = { items: [], seen: new Set(), offset: 0, complete: false, filters };
     feeds.set(key, feed);
     return feed;

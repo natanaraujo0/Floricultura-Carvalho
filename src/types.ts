@@ -42,6 +42,7 @@ export interface Product {
   category: CategoryId;
   categoryLabel: string;
   isBestseller?: boolean;
+  isFeatured?: boolean;
   isPromo?: boolean;
   originalPrice?: number;
   shortDescription: string;
@@ -67,6 +68,7 @@ export interface CartItem {
   originalImage?: string;
   illustrationVariant?: 'cesta-cafe' | 'cesta-romantica' | 'pelucia-urso';
   selectedColor?: string;
+  needsColor?: true;
   selectedStems?: string;
   cardMessage?: string;
   addons: { id: string; name: string; priceCents: number; originalImage?: string }[];
