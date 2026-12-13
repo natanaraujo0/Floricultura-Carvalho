@@ -32,6 +32,7 @@
       "revisao-corrige-rota-admin": false,
       "revisao-ativar-escrita-admin": false,
       "revisao-publicacao-manual": false,
+      "revisao-arquivo-produtos": false,
       "main": false
     }
   }

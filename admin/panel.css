@@ -44,6 +44,8 @@ fieldset{min-inline-size:0}
 .button{max-width:100%;white-space:normal;text-align:center}
 .catalog-list .photo-cell img{display:block}
 .simple-list li{flex-wrap:wrap}
+.archived-products .confirm{flex-basis:100%;min-width:0}
+.archived-products .catalog-actions{justify-content:flex-start}
 .paging{flex-wrap:wrap}
 @media(pointer:coarse),(max-width:760px){.camera-picker{display:inline-flex}}
 @media(max-width:760px){
