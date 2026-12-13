@@ -30,7 +30,9 @@
     "deploymentEnabled": {
       "revisao-layout-painel-09": false,
       "revisao-corrige-rota-admin": false,
-      "revisao-ativar-escrita-admin": false
+      "revisao-ativar-escrita-admin": false,
+      "revisao-publicacao-manual": false,
+      "main": false
     }
   }
 }

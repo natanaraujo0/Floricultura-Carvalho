@@ -85,18 +85,39 @@ export async function catalogAdminRpc<T>(name: 'fc_editor_catalogo' | 'fc_gravar
   throw new Error('Não foi possível concluir a operação. Confira a conexão e tente novamente.');
 }
 
+export async function uploadProductPhoto(thumbnail: Blob, detail: Blob): Promise<string> {
+  const { data, error } = await auth?.getSession() ?? {};
+  if (error || !data?.session) throw new Error('Entre novamente para enviar fotos.');
+  const header = new DataView(new ArrayBuffer(4));
+  header.setUint32(0, thumbnail.size);
+  const response = await fetch('/api/fc-upload-foto', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/octet-stream', Authorization: 'Bearer ' + data.session.access_token},
+    body: new Blob([header.buffer, thumbnail, detail]),
+    cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(35_000),
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || typeof result?.id !== 'string') {
+    throw new Error(typeof result?.erro === 'string' ? result.erro : 'O envio da foto não foi confirmado.');
+  }
+  return result.id;
+}
+
 export interface CatalogRow {
   id: number;
   nome: string;
   categoria: string;
   disponivel: boolean;
+  preco?: number | string | null;
+  imagem_miniatura?: string | null;
+  imagem_url?: string | null;
 }
 
 export async function readCatalog(signal: AbortSignal): Promise<CatalogRow[]> {
   const { data, error } = await auth?.getSession() ?? {};
   if (error || !data?.session) throw new Error('Sessão indisponível.');
   const url = new URL(origin + '/rest/v1/produtos');
-  url.search = new URLSearchParams({ select: 'id,nome,categoria,disponivel', order: 'id.asc', limit: '1000' }).toString();
+  url.search = new URLSearchParams({ select: 'id,nome,categoria,preco,disponivel,imagem_miniatura,imagem_url', order: 'id.asc', limit: '1000' }).toString();
   const response = await fetch(url, {
     headers: { apikey: apiKey!, Authorization: 'Bearer ' + data.session.access_token },
     cache: 'no-store',

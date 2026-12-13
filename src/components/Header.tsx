@@ -82,6 +82,40 @@ export const Header: React.FC<HeaderProps> = ({
     onNavigateSection('catalogo');
   };
 
+  const searchForm = (className: string) => (
+    <form role="search" onSubmit={handleSearchSubmit}
+      className={"items-center overflow-hidden rounded-xl bg-white " + className}>
+      <input
+        type="search"
+        value={searchQuery}
+        onChange={(e) => {
+          onSearchChange(e.target.value);
+          onNavigateSection("catalogo");
+        }}
+        placeholder="O que você procura?"
+        aria-label="Buscar produtos"
+        className="h-9 min-w-0 flex-1 bg-transparent px-3 text-sm text-[#22332B] placeholder:text-[#6B7B73] focus:outline-none [&::-webkit-search-cancel-button]:hidden lg:h-10"
+      />
+      {searchQuery && (
+        <button
+          type="button"
+          onClick={() => onSearchChange("")}
+          aria-label="Limpar busca"
+          className="cursor-pointer shrink-0 px-2 text-[#5A6B62] hover:text-[#22332B]"
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+        </button>
+      )}
+      <button
+        type="submit"
+        aria-label="Pesquisar"
+        className="cursor-pointer flex h-9 w-11 shrink-0 items-center justify-center bg-[#DFC5A0] text-[#22332B] transition-colors hover:bg-[#D5B68C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2E5545] lg:h-10"
+      >
+        <Search className="h-4 w-4" aria-hidden="true" />
+      </button>
+    </form>
+  );
+
   return (
     <header className="sticky top-0 z-40 border-b border-[#DFC5A0]/25 bg-[#344C42] shadow-xs">
       {/* Row 1: Original Logo + Search Bar + Bag & Contact */}
@@ -123,44 +157,7 @@ export const Header: React.FC<HeaderProps> = ({
           </span>
         </button>
 
-        {/* Center Wide Search Bar (sm and up) */}
-        <form
-          onSubmit={handleSearchSubmit}
-          className="hidden sm:flex flex-1 max-w-lg items-center overflow-hidden rounded-xl border border-white/15 bg-white"
-        >
-          <Search
-            className="ml-3.5 h-4 w-4 shrink-0 text-[#5A6B62]"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => {
-              onSearchChange(e.target.value);
-              onNavigateSection('catalogo');
-            }}
-            placeholder="O que você procura?"
-            aria-label="Buscar produtos"
-            className="h-10 w-full bg-transparent px-3 text-sm text-[#22332B] placeholder:text-[#6B7B73] focus:outline-none"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => onSearchChange('')}
-              aria-label="Limpar busca"
-              className="cursor-pointer px-2 text-[#5A6B62] hover:text-[#22332B]"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-          <button
-            type="submit"
-            aria-label="Pesquisar"
-            className="cursor-pointer flex h-10 w-11 shrink-0 items-center justify-center bg-[#DFC5A0] text-[#22332B] transition-colors hover:bg-[#D5B68C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2E5545]"
-          >
-            <Search className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </form>
+        {searchForm('hidden min-w-0 max-w-lg flex-1 border border-white/15 lg:flex')}
 
         {/* Right Actions: Favorites, Bag & Contact */}
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
@@ -210,38 +207,8 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </div>
 
-      {/* Mobile Compact Search Row (<640px) */}
-      <div className="border-t border-[#DFC5A0]/15 px-4 py-1.5 sm:hidden">
-        <form
-          onSubmit={handleSearchSubmit}
-          className="flex items-center overflow-hidden rounded-xl bg-white"
-        >
-          <Search
-            className="ml-3 h-4 w-4 shrink-0 text-[#5A6B62]"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => {
-              onSearchChange(e.target.value);
-              onNavigateSection('catalogo');
-            }}
-            placeholder="Buscar buquês, botões, cestas..."
-            aria-label="Buscar produtos"
-            className="h-9 w-full bg-transparent px-2.5 text-sm text-[#22332B] placeholder:text-[#6B7B73] focus:outline-none"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => onSearchChange('')}
-              aria-label="Limpar busca"
-              className="cursor-pointer px-2 text-[#5A6B62]"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )}
-        </form>
+      <div className="mx-auto w-full max-w-[1440px] border-t border-[#DFC5A0]/15 px-4 py-1.5 sm:px-6 lg:hidden">
+        {searchForm('flex w-full')}
       </div>
 
       {/* Row 2: Category Navigation Strip */}

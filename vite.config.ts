@@ -70,6 +70,7 @@ export default defineConfig({
           VITE_ADMIN_SUPABASE_PUBLISHABLE_KEY: SUPABASE_PUBLIC_KEY,
           VITE_ADMIN_CATALOG_READ_ONLY: '0',
           VITE_ADMIN_CATALOG_RPC: '1',
+          VITE_ADMIN_MEDIA_UPLOAD: process.env.FC_MEDIA_ENABLED === '1' ? '1' : '0',
         };
         const previous = Object.fromEntries(Object.keys(settings).map(key => [key, process.env[key]]));
         try {

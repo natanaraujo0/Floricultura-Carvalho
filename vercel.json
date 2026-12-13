@@ -31,6 +31,10 @@
         {
           "key": "Cache-Control",
           "value": "public, max-age=2592000, immutable"
+        },
+        {
+          "key": "x-vercel-enable-rewrite-caching",
+          "value": "1"
         }
       ]
     },
@@ -247,12 +251,25 @@
       "permanent": true
     }
   ],
+  "functions": {
+    "api/fc-upload-foto.mjs": {
+      "maxDuration": 40
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/assets/catalog/:hash([a-f0-9]{64}).webp",
+      "destination": "https://fqfdqqbjqmteiteywdpf.supabase.co/storage/v1/object/public/fc-fotos-catalogo/:hash.webp"
+    }
+  ],
   "cleanUrls": true,
   "git": {
     "deploymentEnabled": {
       "revisao-layout-painel-09": false,
       "revisao-corrige-rota-admin": false,
-      "revisao-ativar-escrita-admin": false
+      "revisao-ativar-escrita-admin": false,
+      "revisao-publicacao-manual": false,
+      "main": false
     }
   }
 }
