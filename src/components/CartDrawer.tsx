@@ -1,10 +1,10 @@
-import { staticProductPhoto } from '../data/staticProductPhoto';
+import { checkoutWhatsAppMessage, checkoutWhatsAppUrl } from '../data/checkoutWhatsApp';
 import { useStoreProfile } from '../data/storeProfile';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CatalogImage } from './CatalogImage';
 import { Check, Copy, Minus, Plus, Trash2, X } from 'lucide-react';
 import { CartItem, DeliveryMethod } from '../types';
-import { formatCents, lineCents, totalCents, wellFormed } from '../data/catalogCart';
+import { formatCents, lineCents, totalCents } from '../data/catalogCart';
 import { StudioIllustration } from './BotanicalVisuals';
 
 interface CartDrawerProps {
@@ -73,78 +73,43 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     [items]
   );
 
-  const whatsappMessage = useMemo(() => {
-    const lines: string[] = [
-      `Olá, *${store.name}*! Gostaria de fazer um pedido:`,
-      '',
-    ];
-
-    const name = customerName.replace(/[\s\u0000-\u001f\u007f]+/g, ' ').trim();
-    if (name) {
-      lines.push(`*Cliente:* ${name}`);
-      lines.push('');
-    }
-
-    items.forEach((item, index) => {
-      lines.push(`${index + 1}. *${item.productName}* (x${item.quantity})`);
-      if (item.selectedColor) {
-        lines.push(`   • Cor das rosas: ${item.selectedColor}`);
-      }
-      if (item.selectedStems) {
-        lines.push(`   • Quantidade de rosas: ${item.selectedStems}`);
-      }
-      if (item.addons.length > 0) {
-        lines.push(
-          `   • Adicionais: ${item.addons.map((a) => a.name).join(', ')}`
-        );
-      }
-      if (item.cardMessage) {
-        const card = item.cardMessage.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
-          .replace(/\r\n?|\u2028|\u2029/g, '\n')
-          .replace(/\n/g, '\n> ');
-        lines.push(`   • Cartão: "${card}"`);
-      }
-      lines.push(`   • Preço unitário: ${formatCents(item.unitPriceCents)}`);
-      lines.push(`   • Total do item: ${formatCents(lineCents(item))}`);
-      const photo = staticProductPhoto(item.originalImage);
-      if (photo) lines.push('   • Foto: ' + photo);
-      for (const addon of item.addons) {
-        const addonPhoto = staticProductPhoto(addon.originalImage);
-        if (addonPhoto) lines.push(`   • Foto (${addon.name}): ${addonPhoto}`);
-      }
-      lines.push('');
-    });
-
-    lines.push(
-      `*Recebimento:* ${
-        deliveryMethod === 'pickup'
-          ? `Retirar na loja (${store.address})`
-          : 'Uber Flash solicitado e pago pelo cliente após confirmação da loja'
-      }`
-    );
-    lines.push(`*Subtotal do pedido:* ${formatCents(subtotal)}`);
-    lines.push('');
-    lines.push('Aguardo confirmação de disponibilidade e pagamento!');
-
-    return wellFormed(lines.join('\n'));
-  }, [items, customerName, deliveryMethod, subtotal]);
-
-  const whatsappUrl = `https://wa.me/${store.whatsappNumber}?text=${encodeURIComponent(
-    whatsappMessage
-  )}`;
+  const whatsappMessage = useMemo(
+    () => checkoutWhatsAppMessage(items, customerName, deliveryMethod, store),
+    [items, customerName, deliveryMethod, store]
+  );
+  const whatsappUrl = checkoutWhatsAppUrl(store.whatsappNumber, whatsappMessage);
 
   const colorPending = items.some(item => item.needsColor);
 
   const handleCopySummary = async () => {
     if (!deliveryMethod || !items.length || !cartReady || colorPending) return;
     if (!isCartFresh()) { onVerifyCart(); return; }
+    let copiedSummary = false;
     try {
       await navigator.clipboard.writeText(whatsappMessage);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2200);
+      copiedSummary = true;
     } catch {
-      setCopied(false);
+      // Embedded browsers may block the Clipboard API even on HTTPS.
+      const previous = document.activeElement;
+      const selection = document.createElement('textarea');
+      selection.value = whatsappMessage;
+      selection.readOnly = true;
+      selection.className = 'sr-only';
+      bodyRef.current?.append(selection);
+      try {
+        selection.focus({preventScroll: true});
+        selection.select();
+        selection.setSelectionRange(0, whatsappMessage.length);
+        copiedSummary = document.execCommand('copy');
+      } catch {
+        copiedSummary = false;
+      } finally {
+        selection.remove();
+        if (previous instanceof HTMLElement) previous.focus({preventScroll: true});
+      }
     }
+    setCopied(copiedSummary);
+    if (copiedSummary) window.setTimeout(() => setCopied(false), 2200);
   };
 
   const handleScrollToDelivery = () => {
@@ -477,8 +442,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 <a
                   href={whatsappUrl}
                   onClick={(event) => { if (!isCartFresh()) { event.preventDefault(); onVerifyCart(); } }}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  referrerPolicy="no-referrer"
                   className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#16803D] px-5 text-sm font-medium text-white transition-colors hover:bg-[#126831] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                 >
                   <svg
