@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ROSE_TIERS } from '../src/data/flowerRules';
 import { catalogAdminRpc, readCatalog, uploadProductPhoto, type CatalogRow } from './auth';
 import { ProductList, protectedLinks } from './ProductList';
+import { ArchivedProducts, type ArchivedProduct } from './ArchivedProducts';
 import { PhotoPicker } from './PhotoPicker';
 import { staticProductPhoto } from '../src/data/staticProductPhoto';
 import { clean, money } from './model';
@@ -20,6 +21,7 @@ type Overview = {
   categorias: {id: string; nome: string; nome_exibicao?: string | null}[];
   midias: {id: string; principal: string}[];
   rascunhos: {id: string; nome: string}[];
+  arquivados?: ArchivedProduct[];
 };
 type Result = {rascunho: string; versao: number; produto_id: string | null};
 type Editor = {rascunho: string; versao: number; id: string | null; base: string | null; dados: Details};
@@ -159,6 +161,18 @@ export default function CatalogEditor() {
     });
   }
 
+  function manageArchive(row: ArchivedProduct, action: 'restaurar' | 'excluir', confirmation = '') {
+    if (protectedLinks.has(row.id) || (action === 'excluir' && (row.protegido || confirmation !== 'EXCLUIR'))) return;
+    void run(async () => {
+      const ok = await catalogAdminRpc<boolean>('fc_gerenciar_arquivo', {
+        alvo: row.id, revisao: row.revisao, acao: action, confirmacao: confirmation,
+      });
+      if (ok !== true) throw new Error('A alteração do arquivo não foi confirmada.');
+      setMessage(action === 'restaurar' ? 'Produto restaurado.' : 'Cadastro excluído definitivamente. Os arquivos de imagem foram preservados.');
+      await readOverview();
+    });
+  }
+
   function prepare(file?: File) {
     if (!file) return;
     void run(async () => {
@@ -202,6 +216,7 @@ export default function CatalogEditor() {
       {catalogFailed && <p role="alert" className="error">Não foi possível atualizar os preços, as categorias e as miniaturas.</p>}
       {!catalog && !catalogFailed ? <p role="status">Carregando produtos…</p> :
         <ProductList rows={rows} busy={busy} edit={id => open(id, false)} archive={row => archive(String(row.id), row.nome)}/>}
+      {overview.arquivados && <ArchivedProducts rows={overview.arquivados} busy={busy} onAction={manageArchive}/>}
     </>}
     {editor && data && <form key={editor.rascunho} onSubmit={save} onChange={() => setDirty(true)}>
       <fieldset disabled={busy} className="form-grid">
@@ -260,7 +275,7 @@ export default function CatalogEditor() {
       <div className="form-actions">
       <button className="button primary" disabled={busy}>{photo ? 'Salvar produto' : 'Salvar rascunho'}</button>
       {editor.id && !protectedLinks.has(editor.id) && <button type="button" className="button secondary"
-        disabled={busy || dirty || editor.versao > 0 || !editor.base} onClick={() => { if (editor.id) archive(editor.id, data.nome ?? '', editor.base ?? undefined); }}>Excluir produto</button>}
+        disabled={busy || dirty || editor.versao > 0 || !editor.base} onClick={() => { if (editor.id) archive(editor.id, data.nome ?? '', editor.base ?? undefined); }}>Arquivar produto</button>}
       {editor.versao > 0 && <>
         {unsupportedPublication && !dirty && <p role="status">A vitrine não suporta essas variações. Retire as opções ou mantenha o produto indisponível.</p>}
         <button type="button" className="button secondary" disabled={busy || dirty || unsupportedPublication}

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pencil, Trash2 } from 'lucide-react';
+import { Archive, Pencil } from 'lucide-react';
 import type { CatalogRow } from './auth';
 import { clean } from './model';
 import { ProductThumbnail, productThumbnail } from './ProductThumbnail';
@@ -59,7 +59,7 @@ export function ProductList({rows, busy, edit, archive}: {
           {edit && <div className="catalog-actions">
             {row.protegido || protectedLinks.has(id) ? <span className="pill">Histórico protegido</span> : <>
               <button type="button" className="button secondary" disabled={busy} onClick={() => edit(id)} aria-label={'Editar ' + row.nome}><Pencil size={16} aria-hidden="true"/> Editar</button>
-              {archive && <button type="button" className="button danger" disabled={busy} onClick={() => archive(row)} aria-label={'Excluir ' + row.nome}><Trash2 size={16} aria-hidden="true"/> Excluir</button>}
+              {archive && <button type="button" className="button secondary" disabled={busy} onClick={() => archive(row)} aria-label={'Arquivar ' + row.nome}><Archive size={16} aria-hidden="true"/> Arquivar</button>}
             </>}
           </div>}
         </li>;

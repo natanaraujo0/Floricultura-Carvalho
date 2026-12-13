@@ -67,7 +67,7 @@ export function readRecoveryCallback() {
   return { expected, code: url.searchParams.get('code') };
 }
 
-export async function catalogAdminRpc<T>(name: 'fc_editor_catalogo' | 'fc_gravar_catalogo' | 'fc_criar_categoria' | 'fc_gerenciar_categoria' | 'fc_midias_referencias' | 'fc_arquivar_produto', body: object): Promise<T> {
+export async function catalogAdminRpc<T>(name: 'fc_editor_catalogo' | 'fc_gravar_catalogo' | 'fc_criar_categoria' | 'fc_gerenciar_categoria' | 'fc_midias_referencias' | 'fc_arquivar_produto' | 'fc_gerenciar_arquivo', body: object): Promise<T> {
   const { data, error } = await auth?.getSession() ?? {};
   if (error || !data?.session) throw new Error('Entre novamente para acessar o catálogo.');
   const response = await fetch(origin + '/rest/v1/rpc/' + name, {
