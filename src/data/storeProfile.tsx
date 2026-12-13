@@ -16,6 +16,7 @@ export function parseStoreProfile(value: unknown): Profile {
   const digits = phoneValue.replace(/\D/g, '');
   const phone = /^[+\d\s().-]+$/.test(phoneValue) ? (digits.length === 10 || digits.length === 11 ? '55' + digits : digits) : '';
   const email = text(store.email, 150);
+  const hours = text(store.horario, 300);
   const categories = new Map<string, string>();
   for (const [name, label] of Object.entries(object(payload.categorias))) {
     const display = text(label, 60);
@@ -25,7 +26,7 @@ export function parseStoreProfile(value: unknown): Profile {
     ...initial,
     name: text(store.nome, 100) || initial.name,
     address: text(store.endereco, 200) || initial.address,
-    hours: text(store.horario, 300) || initial.hours,
+    hours: hours && hours !== 'Consulte o horário de atendimento pelo WhatsApp' ? hours : initial.hours,
     whatsappNumber: /^[1-9]\d{11,14}$/.test(phone) ? phone : initial.whatsappNumber,
     email: /^[\w.%+\-]+@[\w.\-]+\.[a-z]{2,}$/i.test(email) ? email : '',
     categories,
