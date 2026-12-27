@@ -17,6 +17,7 @@ export default defineConfig(({ mode }) => {
   } catch {}
   const devConnect = mode === 'development' ? ["'self'", 'ws://127.0.0.1:4180'] : [];
   const connectSrc = [...devConnect, origin, mediaOrigin].filter(Boolean).join(' ') || "'none'";
+  const imageSrc = [...new Set(["'self'", 'blob:', 'https://floriculturacarvalho.com.br', origin].filter(Boolean))].join(' ');
   const catalog = new URL('../assets/catalog/', import.meta.url);
   const legacy = readFileSync(new URL('../assets/catalog-images.js', import.meta.url), 'utf8');
   const seo = readFileSync(new URL('../seo/catalog.json', import.meta.url), 'utf8');
@@ -31,6 +32,7 @@ export default defineConfig(({ mode }) => {
       name: 'fc-admin-auth-csp',
       transformIndexHtml: { order: 'pre', handler: html => html
         .replace('__FC_CONNECT_SRC__', connectSrc)
+        .replace('__FC_IMG_SRC__', imageSrc)
         .replace("style-src 'self';", `style-src 'self'${mode === 'development' ? " 'unsafe-inline'" : ''};`) },
     }],
     build: { outDir: 'dist', emptyOutDir: true },

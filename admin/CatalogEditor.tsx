@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Archive, ArrowDownUp, ArrowLeft, ArrowRight, Box, PackageCheck, Search, Star, Tags } from 'lucide-react';
 import { ROSE_TIERS } from '../src/data/flowerRules';
-import { catalogAdminRpc } from './auth';
+import { catalogAdminRpc, readCatalog, type CatalogRow } from './auth';
 import { clean, money, hashPhoto, getPhoto, putPhoto } from './model';
-import { publishStaticPair, type PublishedPair } from './mediaPublication';
+import { publishStaticPair } from './mediaPublication';
 import { ArchivedProducts, type ArchivedProduct } from './ArchivedProducts';
+import { ProductThumbnail, productThumbnail } from './ProductThumbnail';
 
 const protectedLinks = new Set(['13', '15', '18', '19', '38', '39']);
 const webpFile = (hash: string) => hash + '.webp';
@@ -15,9 +17,16 @@ interface Details {
 }
 type Saved = {id: string; versao: number; dados: Details; base?: string; produto_id?: string};
 type Overview = {
-  produtos: {id: string; nome: string; protegido: boolean; disponivel: boolean}[];
+  produtos: {
+    id: string | number; nome: string; protegido?: boolean; disponivel: boolean;
+    categoria?: string | null; categoria_id?: string | null; categoria_nome?: string | null;
+    preco?: number | string | null; promocao?: number | string | null; preco_promocional?: number | string | null;
+    imagem_url?: string | null; imagem_miniatura?: string | null; midia_id?: string | null;
+    destaque?: boolean; mais_vendido?: boolean; is_featured?: boolean; is_best_seller?: boolean;
+    criado_em?: string | null; dados?: Partial<Details>;
+  }[];
   categorias: {id: string; nome: string; nome_exibicao?: string | null}[];
-  midias: {id: string; principal: string}[];
+  midias: {id: string; principal: string; miniatura?: string}[];
   rascunhos: {id: string; nome: string}[];
   arquivados?: ArchivedProduct[];
 };
@@ -27,10 +36,33 @@ const empty: Details = {nome:'', descricao:'', preco:null, promocao:null, catego
   midia_id:null, disponivel:true, destaque:false, mais_vendido:false, variacoes:[]};
 const blank = (): Editor => ({rascunho:crypto.randomUUID(),versao:0,id:null,base:null,dados:empty});
 
-export default function CatalogEditor() {
+type ProductView = {
+  id: string; nome: string; categoria: string; disponivel: boolean; protegido: boolean;
+  preco: number | null | undefined; promocao: number | null | undefined; imagem_url?: string | null; imagem_miniatura?: string | null;
+  destaque?: boolean; mais_vendido?: boolean; criado_em?: string | null;
+};
+const parsedPrice = (value: unknown) => {
+  if (value === undefined) return undefined;
+  if (value === null || value === '') return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+};
+const optionalFlag = (...values: unknown[]) => values.find(value => typeof value === 'boolean') as boolean | undefined;
+const brl = (value: number) => new Intl.NumberFormat('pt-BR', {style:'currency',currency:'BRL'}).format(value);
+
+export default function CatalogEditor({page, newRequest = 0, onViewCatalog}: {
+  page: 'Visão geral' | 'Produtos'; newRequest?: number; onViewCatalog(): void;
+}) {
   const [overview, setOverview] = useState<Overview>();
+  const [publicRows, setPublicRows] = useState<CatalogRow[]>([]);
   const [editor, setEditor] = useState<Editor>();
   const [filter, setFilter] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
+  const [availabilityFilter, setAvailabilityFilter] = useState('');
+  const [showcaseFilter, setShowcaseFilter] = useState('');
+  const [sort, setSort] = useState('name');
+  const [minPrice, setMinPrice] = useState('');
+  const [maxPrice, setMaxPrice] = useState('');
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [message, setMessage] = useState('');
@@ -43,11 +75,25 @@ export default function CatalogEditor() {
   const [filterPage, setFilterPage] = useState(1);
   const operation = useRef<{encoded:string; id:string} | undefined>(undefined);
   const inFlight = useRef(false);
+  const lastNewRequest = useRef(0);
 
   async function readOverview() {
-    setOverview(await catalogAdminRpc<Overview>('fc_editor_catalogo',{alvo:null,rascunho:null}));
+    const [adminResult, publicResult] = await Promise.allSettled([
+      catalogAdminRpc<Overview>('fc_editor_catalogo',{alvo:null,rascunho:null}),
+      readCatalog(new AbortController().signal),
+    ]);
+    if (adminResult.status === 'rejected') throw adminResult.reason;
+    setOverview(adminResult.value);
+    // The authenticated REST read is limited by RLS to available rows. The admin RPC
+    // remains authoritative for unavailable and archived records.
+    setPublicRows(publicResult.status === 'fulfilled' ? publicResult.value : []);
   }
   useEffect(() => { void readOverview().catch(e => setError(e.message)); }, []);
+  useEffect(() => {
+    if (newRequest <= lastNewRequest.current) return;
+    lastNewRequest.current = newRequest;
+    if (page === 'Produtos') choose(blank());
+  }, [newRequest, page]);
   useEffect(() => () => { images.forEach(image => URL.revokeObjectURL(image.url)); }, [images]);
 
   function choose(data: Editor | undefined) {
@@ -152,6 +198,20 @@ export default function CatalogEditor() {
     });
   }
 
+  function archiveFromList(product: ProductView) {
+    if (product.protegido || !window.confirm('Arquivar "' + product.nome + '"? O cadastro e as imagens serão preservados.')) return;
+    void run(async () => {
+      const current = await catalogAdminRpc<{base:string; rascunho:Saved|null} | null>(
+        'fc_editor_catalogo', {alvo:product.id,rascunho:null},
+      );
+      if (!current?.base || current.rascunho) throw new Error('Conclua ou descarte o rascunho antes de arquivar este produto.');
+      const archived = await catalogAdminRpc<boolean>('fc_arquivar_produto', {alvo:product.id,base:current.base});
+      if (archived !== true) throw new Error('O arquivamento não foi confirmado.');
+      setMessage('Produto arquivado. O cadastro e as imagens foram preservados.');
+      await readOverview();
+    });
+  }
+
   function manageArchive(row: ArchivedProduct, action: 'restaurar' | 'excluir', confirmation = '') {
     if (protectedLinks.has(row.id) || (action === 'excluir' && (row.protegido || confirmation !== 'EXCLUIR'))) return;
     void run(async () => {
@@ -190,35 +250,107 @@ export default function CatalogEditor() {
   const data = editor?.dados;
   const unsupportedPublication = Boolean(data?.disponivel && data.variacoes.length && !tiered);
   const localMediaPublisher = import.meta.env.DEV && location.origin === 'http://127.0.0.1:4180';
-  const matchingProducts = overview?.produtos.filter(p => clean(p.nome).includes(clean(filter))) ?? [];
+  const publicById = new Map(publicRows.map(row => [String(row.id), row]));
+  const mediaById = new Map((overview?.midias ?? []).map(media => [media.id, media]));
+  const products: ProductView[] = (overview?.produtos ?? []).map(raw => {
+    const id = String(raw.id);
+    const publicRow = publicById.get(id);
+    const details = raw.dados ?? {};
+    const categoryRecord = overview?.categorias.find(item => item.id === (raw.categoria_id ?? details.categoria_id));
+    const categoryName = publicRow?.categoria ?? raw.categoria ?? raw.categoria_nome ??
+      (categoryRecord ? categoryRecord.nome_exibicao ?? categoryRecord.nome : 'Categoria não carregada');
+    const media = mediaById.get(String(raw.midia_id ?? details.midia_id ?? ''));
+    const priceValue = publicRow?.preco !== undefined ? publicRow.preco : raw.preco !== undefined ? raw.preco : details.preco;
+    const promoValue = publicRow?.preco_promocional !== undefined ? publicRow.preco_promocional :
+      raw.preco_promocional !== undefined ? raw.preco_promocional : raw.promocao !== undefined ? raw.promocao : details.promocao;
+    return {
+      id, nome: raw.nome, categoria: categoryName, disponivel: raw.disponivel,
+      protegido: raw.protegido ?? protectedLinks.has(id),
+      preco: parsedPrice(priceValue),
+      promocao: parsedPrice(promoValue),
+      imagem_url: publicRow?.imagem_url ?? raw.imagem_url ?? media?.principal,
+      imagem_miniatura: publicRow?.imagem_miniatura ?? raw.imagem_miniatura ?? media?.miniatura,
+      destaque: optionalFlag(publicRow?.is_featured, raw.is_featured, raw.destaque, details.destaque),
+      mais_vendido: optionalFlag(publicRow?.is_best_seller, raw.is_best_seller, raw.mais_vendido, details.mais_vendido),
+      criado_em: raw.criado_em,
+    };
+  });
+  const matchingProducts = products.filter(p => clean(p.nome).includes(clean(filter)) &&
+    (!categoryFilter || p.categoria === categoryFilter) &&
+    (!availabilityFilter || p.disponivel === (availabilityFilter === 'available')) &&
+    (!showcaseFilter || (showcaseFilter === 'featured' && p.destaque) ||
+      (showcaseFilter === 'best' && p.mais_vendido) || (showcaseFilter === 'promo' && p.promocao !== null && p.promocao !== undefined)) &&
+    (!minPrice || ((p.promocao ?? p.preco) !== null && (p.promocao ?? p.preco) !== undefined && (p.promocao ?? p.preco)! >= Number(minPrice))) &&
+    (!maxPrice || ((p.promocao ?? p.preco) !== null && (p.promocao ?? p.preco) !== undefined && (p.promocao ?? p.preco)! <= Number(maxPrice))));
+  matchingProducts.sort((a,b) => {
+    if (sort === 'priceAsc') return (a.promocao ?? a.preco ?? Number.MAX_SAFE_INTEGER) - (b.promocao ?? b.preco ?? Number.MAX_SAFE_INTEGER) || a.nome.localeCompare(b.nome, 'pt-BR');
+    if (sort === 'priceDesc') return (b.promocao ?? b.preco ?? 0) - (a.promocao ?? a.preco ?? 0) || a.nome.localeCompare(b.nome, 'pt-BR');
+    if (sort === 'date') return (b.criado_em ?? '').localeCompare(a.criado_em ?? '') || a.nome.localeCompare(b.nome, 'pt-BR');
+    return a.nome.localeCompare(b.nome, 'pt-BR', {sensitivity:'base'}) || a.id.localeCompare(b.id);
+  });
   const pageCount = Math.max(1, Math.ceil(matchingProducts.length / 12));
   const currentPage = Math.min(filterPage, pageCount);
   const pageProducts = matchingProducts.slice((currentPage - 1) * 12, currentPage * 12);
-  return <section className="panel form-panel">
-    <div className="section-head"><h2>Catálogo administrativo</h2>
-      {!editor && <button className="button primary" disabled={busy || !overview} onClick={() => choose(blank())}>Novo produto</button>}
-      {editor && <button className="button secondary" disabled={busy} onClick={() => void run(async () => { choose(undefined); await readOverview(); })}>Voltar ao catálogo</button>}
-    </div>
+  const metricRows = [
+    {label:'Produtos cadastrados', value:products.length, description:'Registros disponíveis no catálogo administrativo.', icon:Box},
+    {label:'Disponíveis', value:products.filter(p=>p.disponivel).length, description:'Itens liberados para aparecer na loja.', icon:PackageCheck},
+    {label:'Indisponíveis', value:products.filter(p=>!p.disponivel).length, description:'Itens preservados, ocultos da compra.', icon:Box},
+    {label:'Destaques', value:products.every(p=>p.destaque !== undefined) ? products.filter(p=>p.destaque).length : '—', description:'Itens com selo Destaque ativo.', icon:Star},
+    {label:'Em promoção', value:products.every(p=>p.promocao !== undefined) ? products.filter(p=>p.promocao !== null).length : '—', description:'Itens com preço promocional cadastrado.', icon:Tags},
+    {label:'Mais vendidos', value:products.every(p=>p.mais_vendido !== undefined) ? products.filter(p=>p.mais_vendido).length : '—', description:'Itens selecionados para essa vitrine.', icon:Star},
+  ];
+  const productRows = (rows: ProductView[]) => rows.length ? <ul className="products">{rows.map(product => {
+    const thumb = productThumbnail({imagem_url:product.imagem_url, imagem_miniatura:product.imagem_miniatura});
+    return <li key={product.id}>
+      <div className="product-name"><ProductThumbnail src={thumb}/><div><strong>{product.nome}</strong><small>{product.categoria}</small></div></div>
+      <div className="price"><strong>{product.promocao !== null && product.promocao !== undefined ? brl(product.promocao) :
+        product.preco !== undefined ? product.preco !== null ? brl(product.preco) : 'Sem preço' : 'Não carregado'}</strong>
+        {product.promocao !== null && product.promocao !== undefined && product.preco !== null && product.preco !== undefined && <small><s>{brl(product.preco)}</s></small>}</div>
+      <div className="statuses"><span className={product.disponivel ? 'pill live' : 'pill'}>{product.disponivel ? 'Disponível' : 'Indisponível'}</span>
+        {product.destaque && <span className="pill gold">★ Destaque</span>}{product.mais_vendido && <span className="pill">Mais vendidos</span>}</div>
+      <div className="row-actions">
+        {product.protegido ? <span className="pill">Histórico protegido</span> : <>
+          <button className="button secondary" aria-label={'Editar ' + product.nome} disabled={busy} onClick={() => open(product.id,false)}>Editar</button>
+          <button className="button secondary" aria-label={'Arquivar ' + product.nome} disabled={busy} onClick={() => archiveFromList(product)}><Archive size={15}/> Arquivar</button>
+        </>}
+      </div>
+    </li>;
+  })}</ul> : <p className="empty">Nenhum produto corresponde aos filtros.</p>;
+  return <>
     {error && <p className="error" role="alert">{error}</p>}
     {message && <p className="notice" role="status">{message}</p>}
-    {!editor && overview && <>
-      <label>Buscar produto<input value={filter} onChange={e => {setFilter(e.target.value);setFilterPage(1);}}/></label>
-      <ul className="simple-list">
-        {overview.rascunhos.map(d => <li key={d.id}><span>{d.nome} · Rascunho</span>
-          <button className="button secondary" disabled={busy} onClick={() => open(d.id,true)}>Abrir</button></li>)}
-        {pageProducts.map(p=><li key={p.id}>
-          <span>{p.nome} · {p.disponivel ? 'Disponível' : 'Indisponível'}</span>
-          {p.protegido ? <span>Histórico protegido</span> :
-            <button className="button secondary" disabled={busy} onClick={() => open(p.id,false)}>Abrir</button>}
-        </li>)}
-      </ul>
-      <footer className="paging"><span>{matchingProducts.length} produtos · Página {currentPage} de {pageCount}</span><div>
-        <button type="button" className="button secondary" aria-label="Página anterior" disabled={currentPage === 1} onClick={() => setFilterPage(currentPage - 1)}>Anterior</button>
-        <button type="button" className="button secondary" aria-label="Próxima página" disabled={currentPage === pageCount} onClick={() => setFilterPage(currentPage + 1)}>Próxima</button>
-      </div></footer>
-      <ArchivedProducts rows={overview.arquivados ?? []} busy={busy} onAction={manageArchive}/>
+    {!overview && !error && <p role="status">Carregando os dados reais do catálogo…</p>}
+    {page === 'Visão geral' && overview && <>
+      <div className="metrics">{metricRows.map(metric => <article className="metric" key={metric.label}><div><span>{metric.label}</span><metric.icon size={19}/></div>
+        <strong>{metric.value}</strong><p>{metric.description}</p></article>)}</div>
+      <section className="panel"><div className="section-head"><div><h2>Produtos do catálogo</h2><p>Dados atuais recebidos do catálogo administrativo.</p></div>
+        <button className="button secondary" onClick={onViewCatalog}>Ver catálogo <ArrowRight size={16}/></button></div>
+        {productRows(products.slice(0,5))}</section>
     </>}
-    {editor && data && <form key={editor.rascunho} onSubmit={save} onChange={() => setDirty(true)}>
+    {page === 'Produtos' && !editor && <>
+      <section className="panel"><div className="filters">
+        <label><Search size={16}/> Buscar produto<input value={filter} placeholder="Ex.: buquê" onChange={e=>{setFilter(e.target.value);setFilterPage(1);}}/></label>
+        <label>Categoria<select value={categoryFilter} onChange={e=>{setCategoryFilter(e.target.value);setFilterPage(1);}}><option value="">Todas</option>
+          {[...new Set(products.map(p=>p.categoria).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR')).map(item=><option key={item}>{item}</option>)}</select></label>
+        <label>Situação<select value={availabilityFilter} onChange={e=>{setAvailabilityFilter(e.target.value);setFilterPage(1);}}><option value="">Todas</option><option value="available">Disponível</option><option value="unavailable">Indisponível</option></select></label>
+        <label>Vitrine<select value={showcaseFilter} onChange={e=>{setShowcaseFilter(e.target.value);setFilterPage(1);}}><option value="">Todas</option><option value="featured">Destaques</option><option value="best">Mais vendidos</option><option value="promo">Promoções</option></select></label>
+        <label><ArrowDownUp size={15}/> Ordenação<select value={sort} onChange={e=>{setSort(e.target.value);setFilterPage(1);}}><option value="name">Nome A–Z</option><option value="priceAsc">Menor preço</option><option value="priceDesc">Maior preço</option><option value="date">Data mais recente</option></select></label>
+        <label>Preço mínimo (R$)<input type="number" min="0" step=".01" value={minPrice} onChange={e=>{setMinPrice(e.target.value);setFilterPage(1);}}/></label>
+        <label>Preço máximo (R$)<input type="number" min="0" step=".01" value={maxPrice} onChange={e=>{setMaxPrice(e.target.value);setFilterPage(1);}}/></label>
+        <button className="button secondary" onClick={()=>{setFilter('');setCategoryFilter('');setAvailabilityFilter('');setShowcaseFilter('');setMinPrice('');setMaxPrice('');setFilterPage(1);}}>Limpar filtros</button>
+      </div>
+      {overview && overview.rascunhos.length > 0 && <div className="drafts"><h2>Rascunhos</h2><ul className="simple-list">{overview.rascunhos.map(d=><li key={d.id}><span>{d.nome} · Rascunho</span>
+        <button className="button secondary" disabled={busy} onClick={()=>open(d.id,true)}>Abrir</button></li>)}</ul></div>}
+      {productRows(pageProducts)}
+      <footer className="paging"><span>{matchingProducts.length} produtos · Página {currentPage} de {pageCount}</span><div>
+        <button type="button" className="button secondary" aria-label="Página anterior" disabled={currentPage===1} onClick={()=>setFilterPage(currentPage-1)}><ArrowLeft size={16}/></button>
+        <button type="button" className="button secondary" aria-label="Próxima página" disabled={currentPage===pageCount} onClick={()=>setFilterPage(currentPage+1)}><ArrowRight size={16}/></button>
+      </div></footer></section>
+      <ArchivedProducts rows={overview?.arquivados ?? []} busy={busy} onAction={manageArchive}/>
+    </>}
+    {page === 'Produtos' && editor && data && <section className="panel form-panel">
+      <div className="section-head"><h2>{editor.id ? 'Editar produto' : 'Novo produto'}</h2><button className="button secondary" disabled={busy} onClick={()=>void run(async()=>{choose(undefined);await readOverview();})}>Voltar ao catálogo</button></div>
+      <form key={editor.rascunho} onSubmit={save} onChange={() => setDirty(true)}>
       <fieldset disabled={busy} className="form-grid">
         <label>Nome<input name="nome" defaultValue={data.nome ?? ''} maxLength={100} required/></label>
         <label>Categoria<select name="categoria" required value={selected} onChange={e=>setSelected(e.target.value)}>
@@ -273,8 +405,7 @@ export default function CatalogEditor() {
         <button type="button" className="button secondary" disabled={busy}
           onClick={()=>void run(()=>send('descartar'))}>Descartar rascunho</button>
       </>}
-    </form>}
-    <div className="upload">
+      <div className="upload">
       <label>Preparar miniatura e foto principal em WebP<input type="file" disabled={busy} accept="image/jpeg,image/png,image/webp"
         onChange={e=>prepare(e.target.files?.[0])}/></label>
       {images.length === 2 && <div className="previews">{images.map((image,index)=><figure key={image.name}>
@@ -288,6 +419,8 @@ export default function CatalogEditor() {
         {localMediaPublisher && <p>Modo local: os arquivos serão gravados em assets/catalog, mas não receberão registro de aprovação no Supabase.</p>}
         {!localMediaPublisher && !import.meta.env.VITE_ADMIN_STATIC_MEDIA_ENDPOINT && <p>Publicação real indisponível nesta cópia: falta configurar o endpoint HTTPS seguro do publicador estático.</p>}
       </>}
-    </div>
-  </section>;
+      </div>
+      </form>
+    </section>}
+  </>;
 }
