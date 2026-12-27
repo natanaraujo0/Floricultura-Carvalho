@@ -1,7 +1,8 @@
+import { useStoreProfile } from './data/storeProfile';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Minus, Plus, Trash2, X } from 'lucide-react';
 import { CartItem, CategoryId, ChocolateAddon, DeliveryMethod, Product } from './types';
-import { formatBRL, isProductId, STORE_INFO } from './data/catalog';
+import { formatBRL, isProductId } from './data/catalog';
 import { catalogRepository } from './data/catalogRepository';
 import { useCatalog } from './data/useCatalog';
 import { CatalogImage } from './components/CatalogImage';
@@ -28,6 +29,7 @@ const STORAGE_KEY_FAVORITES = 'floricultura_carvalho_favorites_v1';
 const STORAGE_KEY_COOKIE_PREFS = 'floricultura_carvalho_cookie_prefs_v1';
 
 export default function App() {
+  const store = useStoreProfile();
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [deepLink, setDeepLink] = useState(() => productFromUrl(new URL(window.location.href)));
   const [detailUnavailable, setDetailUnavailable] = useState(false);
@@ -381,8 +383,8 @@ export default function App() {
     }).catch(() => setCartMessage('Não foi possível conferir preço e disponibilidade. Tente novamente.'));
   };
 
-  const directWhatsappUrl = `https://wa.me/${STORE_INFO.whatsappNumber}?text=${encodeURIComponent(
-    `Olá, ${STORE_INFO.name}! Gostaria de tirar uma dúvida sobre flores e presentes.`
+  const directWhatsappUrl = `https://wa.me/${store.whatsappNumber}?text=${encodeURIComponent(
+    `Olá, ${store.name}! Gostaria de tirar uma dúvida sobre flores e presentes.`
   )}`;
 
   return (

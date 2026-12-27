@@ -1,3 +1,4 @@
+import { useCategoryLabel } from '../data/storeProfile';
 import React, { useMemo, useState } from 'react';
 import { ChevronDown, SlidersHorizontal, Tag, X } from 'lucide-react';
 import { CategoryId, Product } from '../types';
@@ -40,6 +41,7 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
   onClearSearch,
   onSelectProduct,
 }) => {
+  const categoryLabel = useCategoryLabel();
   const [sortBy, setSortBy] = useState<SortOption>('featured');
   const sortedProducts = useMemo(() => {
     const copy = [...products];
@@ -153,7 +155,7 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
                     : 'border-[#344C42]/18 bg-white text-[#22332B] hover:border-[#2E5545]/50 hover:text-[#2E5545]'
                 }`}
               >
-                <span>{category.label}</span>
+                <span>{categoryLabel(category.label)}</span>
               </button>
             );
           })}

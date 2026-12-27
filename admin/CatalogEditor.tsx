@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ROSE_TIERS } from '../src/data/flowerRules';
-import { catalogAdminRpc, readCatalog, uploadProductPhoto, type CatalogRow } from './auth';
-import { ProductList, protectedLinks } from './ProductList';
+import { catalogAdminRpc } from './auth';
+import { clean, money, hashPhoto, getPhoto, putPhoto } from './model';
+import { publishStaticPair, type PublishedPair } from './mediaPublication';
 import { ArchivedProducts, type ArchivedProduct } from './ArchivedProducts';
-import { PhotoPicker } from './PhotoPicker';
-import { staticProductPhoto } from '../src/data/staticProductPhoto';
-import { clean, money } from './model';
 
-const mediaUpload = import.meta.env.VITE_ADMIN_MEDIA_UPLOAD === '1';
+const protectedLinks = new Set(['13', '15', '18', '19', '38', '39']);
+const webpFile = (hash: string) => hash + '.webp';
 type Variation = {quantidade: number; cor: string; preco: number};
 interface Details {
   nome: string | null; descricao: string | null; preco: number | null; promocao: number | null;
@@ -15,7 +14,6 @@ interface Details {
   destaque: boolean; mais_vendido: boolean; variacoes: Variation[];
 }
 type Saved = {id: string; versao: number; dados: Details; base?: string; produto_id?: string};
-type ProductRevision = {base: string; dados: Details; rascunho: Saved | null};
 type Overview = {
   produtos: {id: string; nome: string; protegido: boolean; disponivel: boolean}[];
   categorias: {id: string; nome: string; nome_exibicao?: string | null}[];
@@ -31,17 +29,18 @@ const blank = (): Editor => ({rascunho:crypto.randomUUID(),versao:0,id:null,base
 
 export default function CatalogEditor() {
   const [overview, setOverview] = useState<Overview>();
-  const [catalog, setCatalog] = useState<Record<string, CatalogRow>>();
-  const [catalogFailed, setCatalogFailed] = useState(false);
   const [editor, setEditor] = useState<Editor>();
+  const [filter, setFilter] = useState('');
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
-  const [photo, setPhoto] = useState<{thumbnail: Blob; detail: Blob; preview: string}>();
-  const [media, setMedia] = useState('');
+  const [images, setImages] = useState<{name: string; url: string}[]>([]);
+  const [preparedPair, setPreparedPair] = useState<{thumbnail: Blob; detail: Blob; thumbnailHash: string; detailHash: string}>();
+  const [selectedMedia, setSelectedMedia] = useState('');
   const [variations, setVariations] = useState<Variation[]>([]);
   const [categoryName, setCategoryName] = useState('');
+  const [filterPage, setFilterPage] = useState(1);
   const operation = useRef<{encoded:string; id:string} | undefined>(undefined);
   const inFlight = useRef(false);
 
@@ -49,28 +48,18 @@ export default function CatalogEditor() {
     setOverview(await catalogAdminRpc<Overview>('fc_editor_catalogo',{alvo:null,rascunho:null}));
   }
   useEffect(() => { void readOverview().catch(e => setError(e.message)); }, []);
-  useEffect(() => {
-    if (!overview) return;
-    const controller = new AbortController();
-    void readCatalog(controller.signal).then(rows => {
-      if (!controller.signal.aborted) {
-        setCatalog(Object.fromEntries(rows.map(row => [row.id, row])));
-        setCatalogFailed(false);
-      }
-    }).catch(() => { if (!controller.signal.aborted) setCatalogFailed(true); });
-    return () => controller.abort();
-  }, [overview]);
-  useEffect(() => () => { if (photo) URL.revokeObjectURL(photo.preview); }, [photo]);
+  useEffect(() => () => { images.forEach(image => URL.revokeObjectURL(image.url)); }, [images]);
 
   function choose(data: Editor | undefined) {
     setEditor(data);
     setVariations(data?.dados.variacoes ?? []);
     setCategoryName('');
     setDirty(false);
-    setPhoto(undefined);
-    setMedia(data?.dados.midia_id ?? '');
+    setImages([]);
+    setPreparedPair(undefined);
+    setSelectedMedia(data?.dados.midia_id ?? '');
   }
-  async function run(action: () => Promise<unknown>) {
+  async function run(action: () => Promise<void>) {
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(true); setError(''); setMessage('');
@@ -86,7 +75,7 @@ export default function CatalogEditor() {
         if (!saved) throw new Error('Rascunho encerrado. Atualize a lista.');
         choose({rascunho:id,versao:saved.versao,id:saved.produto_id ?? null,base:saved.base ?? null,dados:saved.dados});
       } else {
-        const product = await catalogAdminRpc<ProductRevision | null>('fc_editor_catalogo',{alvo:id,rascunho:null});
+        const product = await catalogAdminRpc<{base:string;dados:Details;rascunho:Saved|null} | null>('fc_editor_catalogo',{alvo:id,rascunho:null});
         if (!product) throw new Error('Produto não encontrado.');
         const draft = product.rascunho;
         choose({rascunho:draft?.id ?? crypto.randomUUID(),versao:draft?.versao ?? 0,id,
@@ -95,27 +84,43 @@ export default function CatalogEditor() {
     });
   }
 
-  async function send(action: 'salvar' | 'publicar' | 'descartar', details?: Details, current = editor) {
-    if (!current) return;
-    const pedido = {acao:action,rascunho:current.rascunho,versao:current.versao,
-      produto_id:current.id,base:current.base,...(details ? {dados:details} : {})};
+  async function send(action: 'salvar' | 'publicar' | 'descartar', details?: Details) {
+    if (!editor) return;
+    const pedido = {acao:action,rascunho:editor.rascunho,versao:editor.versao,
+      produto_id:editor.id,base:editor.base,...(details ? {dados:details} : {})};
     const encoded = JSON.stringify(pedido);
     if (operation.current?.encoded !== encoded) operation.current = {encoded,id:crypto.randomUUID()};
     const result = await catalogAdminRpc<Result>('fc_gravar_catalogo',{pedido:{...pedido,operacao:operation.current.id}});
     operation.current = undefined;
     if (details) {
-      const saved = {...current,versao:result.versao,dados:details};
-      setEditor(saved);
-      setMedia(details.midia_id ?? '');
-      setPhoto(undefined);
+      setEditor({...editor,versao:result.versao,dados:details});
       setDirty(false);
       setMessage('Rascunho salvo. Confira os dados antes de publicar.');
-      return saved;
     } else {
       choose(undefined);
       setMessage(action === 'publicar' ? 'Publicação concluída.' : 'Rascunho descartado.');
       await readOverview();
     }
+  }
+
+  async function publishPreparedPair() {
+    if (!preparedPair) return;
+    const published = await publishStaticPair(preparedPair.thumbnail, preparedPair.detail);
+    if (published.awaitingPublication) {
+      setMessage('Os WebP foram enviados. O domínio público ainda não os disponibiliza; aguarde a atualização automática e pressione Publicar imagens novamente. O produto ainda não foi publicado.');
+      return;
+    }
+    if (published.localOnly || !published.mediaId) {
+      setMessage('WebP gravados somente na cópia local. O par não foi registrado no Supabase e não pode ser associado a um produto real.');
+      return;
+    }
+    setSelectedMedia(published.mediaId);
+    setDirty(true);
+    setPreparedPair(undefined);
+    setImages([]);
+    setMessage(published.duplicate
+      ? 'Os arquivos WebP já existiam. Par aprovado e selecionado para este produto.'
+      : 'Par WebP publicado e aprovado. Ele já está selecionado para este produto.');
   }
 
   function save(event: FormEvent<HTMLFormElement>) {
@@ -124,39 +129,25 @@ export default function CatalogEditor() {
     const category = String(data.get('categoria') ?? '');
     const tiered = clean(overview?.categorias.find(c => c.id===category)?.nome ?? '')==='buques';
     void run(async () => {
-      if (photo && data.has('disponivel') && !tiered && variations.length) {
-        throw new Error('A vitrine não suporta essas variações. Retire as opções ou mantenha o produto indisponível.');
-      }
-      const midia = photo ? await uploadProductPhoto(photo.thumbnail, photo.detail) : media || null;
-      const saved = await send('salvar',{
+      await send('salvar',{
         nome:String(data.get('nome')).trim(), descricao:String(data.get('descricao')).trim(),
         categoria_id:category, preco:tiered ? ROSE_TIERS[0].price : data.get('preco') ? Number(data.get('preco')) : null,
         promocao:!tiered && data.get('promocao') ? Number(data.get('promocao')) : null,
-        midia_id:midia, disponivel:data.has('disponivel'),
+        midia_id:selectedMedia || null, disponivel:data.has('disponivel'),
         destaque:data.has('destaque'), mais_vendido:data.has('mais_vendido'), variacoes:tiered ? [] : variations,
       });
-      if (photo && saved) await send('publicar', undefined, saved);
     });
   }
 
-  function archive(id: string, name: string, revision?: string) {
-    if (protectedLinks.has(id) || overview?.produtos.find(product => product.id === id)?.protegido) return;
+  function archive() {
+    if (!editor?.id || !editor.base || editor.versao > 0 || dirty || protectedLinks.has(editor.id)) return;
+    if (!window.confirm('Excluir "' + editor.dados.nome + '" da vitrine e da lista? O registro e as imagens serão preservados.')) return;
+    const { id, base } = editor;
     void run(async () => {
-      let base = revision;
-      let currentName = name;
-      if (!base) {
-        const product = await catalogAdminRpc<ProductRevision | null>('fc_editor_catalogo', {alvo: id, rascunho: null});
-        if (!product) throw new Error('Produto não encontrado.');
-        if (product.rascunho) throw new Error('Conclua ou descarte o rascunho antes de excluir.');
-        base = product.base;
-        currentName = product.dados.nome ?? name;
-      }
-      if (!base) throw new Error('Não foi possível confirmar a revisão do produto.');
-      if (!window.confirm('Arquivar "' + currentName + '"? Ele sairá da vitrine e da lista. O registro e as imagens serão preservados.')) return;
       const done = await catalogAdminRpc<boolean>('fc_arquivar_produto', { alvo: id, base });
       if (done !== true) throw new Error('A exclusão não foi confirmada.');
       choose(undefined);
-      setMessage('Produto arquivado.');
+      setMessage('Produto removido da vitrine e da lista.');
       await readOverview();
     });
   }
@@ -168,11 +159,12 @@ export default function CatalogEditor() {
         alvo: row.id, revisao: row.revisao, acao: action, confirmacao: confirmation,
       });
       if (ok !== true) throw new Error('A alteração do arquivo não foi confirmada.');
-      setMessage(action === 'restaurar' ? 'Produto restaurado.' : 'Cadastro excluído definitivamente. Os arquivos de imagem foram preservados.');
+      setMessage(action === 'restaurar'
+        ? 'Produto restaurado.'
+        : 'Cadastro excluído definitivamente. Os arquivos de imagem foram preservados.');
       await readOverview();
     });
   }
-
   function prepare(file?: File) {
     if (!file) return;
     void run(async () => {
@@ -180,7 +172,13 @@ export default function CatalogEditor() {
       const review = await prepareImageReview(file);
       try {
         const { thumbnail, detail } = review.confirm();
-        setPhoto({thumbnail, detail, preview: URL.createObjectURL(thumbnail)});
+        const [thumbnailHash, detailHash] = await Promise.all([hashPhoto(thumbnail), hashPhoto(detail)]);
+        const variants = [{image:thumbnail,name:webpFile(thumbnailHash)}, {image:detail,name:webpFile(detailHash)}];
+        const hash = detailHash;
+        if (!await getPhoto(hash)) await putPhoto({ hash, thumb: thumbnail, main: detail });
+        setPreparedPair({thumbnail, detail, thumbnailHash, detailHash});
+        setImages(variants.map(({image,name}) => ({name,url:URL.createObjectURL(image)})));
+        setSelectedMedia('');
         setDirty(true);
       } finally { review.dispose(); }
     });
@@ -191,16 +189,11 @@ export default function CatalogEditor() {
   const tiered = clean(overview?.categorias.find(c => c.id===selected)?.nome ?? '')==='buques';
   const data = editor?.dados;
   const unsupportedPublication = Boolean(data?.disponivel && data.variacoes.length && !tiered);
-  const rows = overview?.produtos.map(product => ({
-    ...catalog?.[product.id],
-    ...product,
-    id: Number(product.id),
-    categoria: catalog?.[product.id]?.categoria ?? '',
-  })) ?? [];
-  const mediaNames = new Map(rows.flatMap(row => {
-    const url = staticProductPhoto(row.imagem_url ?? undefined);
-    return url ? [[url.slice(-69, -5), row.nome] as const] : [];
-  }));
+  const localMediaPublisher = import.meta.env.DEV && location.origin === 'http://127.0.0.1:4180';
+  const matchingProducts = overview?.produtos.filter(p => clean(p.nome).includes(clean(filter))) ?? [];
+  const pageCount = Math.max(1, Math.ceil(matchingProducts.length / 12));
+  const currentPage = Math.min(filterPage, pageCount);
+  const pageProducts = matchingProducts.slice((currentPage - 1) * 12, currentPage * 12);
   return <section className="panel form-panel">
     <div className="section-head"><h2>Catálogo administrativo</h2>
       {!editor && <button className="button primary" disabled={busy || !overview} onClick={() => choose(blank())}>Novo produto</button>}
@@ -209,14 +202,21 @@ export default function CatalogEditor() {
     {error && <p className="error" role="alert">{error}</p>}
     {message && <p className="notice" role="status">{message}</p>}
     {!editor && overview && <>
-      {overview.rascunhos.length > 0 && <ul className="simple-list">
+      <label>Buscar produto<input value={filter} onChange={e => {setFilter(e.target.value);setFilterPage(1);}}/></label>
+      <ul className="simple-list">
         {overview.rascunhos.map(d => <li key={d.id}><span>{d.nome} · Rascunho</span>
-          <button className="button secondary" disabled={busy} onClick={() => open(d.id,true)}>Editar rascunho</button></li>)}
-      </ul>}
-      {catalogFailed && <p role="alert" className="error">Não foi possível atualizar os preços, as categorias e as miniaturas.</p>}
-      {!catalog && !catalogFailed ? <p role="status">Carregando produtos…</p> :
-        <ProductList rows={rows} busy={busy} edit={id => open(id, false)} archive={row => archive(String(row.id), row.nome)}/>}
-      {overview.arquivados && <ArchivedProducts rows={overview.arquivados} busy={busy} onAction={manageArchive}/>}
+          <button className="button secondary" disabled={busy} onClick={() => open(d.id,true)}>Abrir</button></li>)}
+        {pageProducts.map(p=><li key={p.id}>
+          <span>{p.nome} · {p.disponivel ? 'Disponível' : 'Indisponível'}</span>
+          {p.protegido ? <span>Histórico protegido</span> :
+            <button className="button secondary" disabled={busy} onClick={() => open(p.id,false)}>Abrir</button>}
+        </li>)}
+      </ul>
+      <footer className="paging"><span>{matchingProducts.length} produtos · Página {currentPage} de {pageCount}</span><div>
+        <button type="button" className="button secondary" aria-label="Página anterior" disabled={currentPage === 1} onClick={() => setFilterPage(currentPage - 1)}>Anterior</button>
+        <button type="button" className="button secondary" aria-label="Próxima página" disabled={currentPage === pageCount} onClick={() => setFilterPage(currentPage + 1)}>Próxima</button>
+      </div></footer>
+      <ArchivedProducts rows={overview.arquivados ?? []} busy={busy} onAction={manageArchive}/>
     </>}
     {editor && data && <form key={editor.rascunho} onSubmit={save} onChange={() => setDirty(true)}>
       <fieldset disabled={busy} className="form-grid">
@@ -254,28 +254,18 @@ export default function CatalogEditor() {
             }}>Adicionar variação</button>
           </section>
         </>}
-        <section className="wide upload">
-          <h2>Foto do produto</h2>
-          {mediaUpload && <PhotoPicker disabled={busy} onPick={prepare}/>}
-          {photo ? <div className="product-name form-actions">
-            <span className="photo-cell"><img src={photo.preview} alt="Prévia da foto selecionada" width={64} height={64}/></span>
-            <button type="button" className="button secondary" onClick={() => setPhoto(undefined)}>Remover seleção</button>
-          </div> : <label>Usar uma foto existente<select value={media} onChange={e => {setMedia(e.target.value); setDirty(true);}}>
-            <option value="">{editor.id ? 'Manter foto atual' : 'Nenhuma selecionada'}</option>
-            {media && !overview?.midias.some(m => m.id === media) && <option value={media}>Foto enviada</option>}
-            {overview?.midias.map((m, index) => <option key={m.id} value={m.id}>{mediaNames.get(m.principal) ?? 'Foto ' + (index + 1)}</option>)}
-          </select></label>}
-        </section>
+        <label>Par de imagens aprovado<select name="midia" value={selectedMedia} onChange={e => {setSelectedMedia(e.target.value);setDirty(true);}}>
+          <option value="">Selecione um par aprovado</option>{overview?.midias.map(m=><option key={m.id} value={m.id}>{m.principal.slice(0,12)}</option>)}
+        </select></label>
         <div className="checks">
           <label><input name="disponivel" type="checkbox" defaultChecked={data.disponivel}/> Disponível</label>
           <label><input name="destaque" type="checkbox" defaultChecked={data.destaque}/> Destaque</label>
           <label><input name="mais_vendido" type="checkbox" defaultChecked={data.mais_vendido}/> Mais vendido</label>
         </div>
       </fieldset>
-      <div className="form-actions">
-      <button className="button primary" disabled={busy}>{photo ? 'Salvar produto' : 'Salvar rascunho'}</button>
+      <button className="button primary" disabled={busy}>Salvar rascunho</button>
       {editor.id && !protectedLinks.has(editor.id) && <button type="button" className="button secondary"
-        disabled={busy || dirty || editor.versao > 0 || !editor.base} onClick={() => { if (editor.id) archive(editor.id, data.nome ?? '', editor.base ?? undefined); }}>Arquivar produto</button>}
+        disabled={busy || dirty || editor.versao > 0 || !editor.base} onClick={archive}>Arquivar produto</button>}
       {editor.versao > 0 && <>
         {unsupportedPublication && !dirty && <p role="status">A vitrine não suporta essas variações. Retire as opções ou mantenha o produto indisponível.</p>}
         <button type="button" className="button secondary" disabled={busy || dirty || unsupportedPublication}
@@ -283,7 +273,21 @@ export default function CatalogEditor() {
         <button type="button" className="button secondary" disabled={busy}
           onClick={()=>void run(()=>send('descartar'))}>Descartar rascunho</button>
       </>}
-      </div>
     </form>}
+    <div className="upload">
+      <label>Preparar miniatura e foto principal em WebP<input type="file" disabled={busy} accept="image/jpeg,image/png,image/webp"
+        onChange={e=>prepare(e.target.files?.[0])}/></label>
+      {images.length === 2 && <div className="previews">{images.map((image,index)=><figure key={image.name}>
+        <img src={image.url} alt={index === 0 ? 'Prévia da miniatura WebP' : 'Prévia da imagem principal WebP'}/>
+        <figcaption>{index === 0 ? 'Miniatura · até 60 KiB' : 'Imagem principal · até 300 KiB'}</figcaption>
+      </figure>)}</div>}
+      {preparedPair && <>
+        <p>Prévias prontas. A miniatura respeita 60 KiB e a foto principal 300 KiB. Os arquivos só serão enviados após a confirmação abaixo.</p>
+        <button type="button" className="button secondary" disabled={busy || (!localMediaPublisher && !import.meta.env.VITE_ADMIN_STATIC_MEDIA_ENDPOINT)}
+          onClick={() => void run(publishPreparedPair)}>{localMediaPublisher ? 'Gravar arquivos somente na cópia local' : 'Publicar e registrar par de imagens'}</button>
+        {localMediaPublisher && <p>Modo local: os arquivos serão gravados em assets/catalog, mas não receberão registro de aprovação no Supabase.</p>}
+        {!localMediaPublisher && !import.meta.env.VITE_ADMIN_STATIC_MEDIA_ENDPOINT && <p>Publicação real indisponível nesta cópia: falta configurar o endpoint HTTPS seguro do publicador estático.</p>}
+      </>}
+    </div>
   </section>;
 }

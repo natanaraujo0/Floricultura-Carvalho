@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.json",
+  "include": [
+    "./**/*.ts",
+    "./**/*.tsx",
+    "../src/admin/imageOptimization.ts",
+    "../src/data/flowerRules.ts"
+  ],
+  "exclude": ["node_modules", "dist"]
+}

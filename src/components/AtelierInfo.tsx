@@ -1,6 +1,6 @@
+import { useStoreProfile } from '../data/storeProfile';
 import React from 'react';
 import { Clock, MapPin } from 'lucide-react';
-import { STORE_INFO } from '../data/catalog';
 import { POLICY_LINKS, type PolicyDocType } from '../data/policies';
 
 interface AtelierInfoProps {
@@ -12,8 +12,9 @@ export const AtelierInfo: React.FC<AtelierInfoProps> = ({
   onOpenPolicyDoc,
   onOpenCookiePreferences,
 }) => {
-  const whatsappUrl = `https://wa.me/${STORE_INFO.whatsappNumber}?text=${encodeURIComponent(
-    `Olá, ${STORE_INFO.name}! Gostaria de falar com a loja.`
+  const store = useStoreProfile();
+  const whatsappUrl = `https://wa.me/${store.whatsappNumber}?text=${encodeURIComponent(
+    `Olá, ${store.name}! Gostaria de falar com a loja.`
   )}`;
 
   return (
@@ -26,22 +27,24 @@ export const AtelierInfo: React.FC<AtelierInfoProps> = ({
           {/* Brand Identity */}
           <div className="min-w-0 md:col-span-4">
             <p className="font-display text-base font-semibold text-white">
-              {STORE_INFO.name}
+              {store.name}
             </p>
-            <p className="mt-0.5 text-xs text-[#DFC5A0]">{STORE_INFO.tagline}</p>
+            <p className="mt-0.5 text-xs text-[#DFC5A0]">{store.tagline}</p>
           </div>
 
           {/* Address & Hours */}
           <div className="grid min-w-0 grid-cols-1 gap-2.5 text-xs text-[#FAF8F5]/90 sm:grid-cols-2 md:col-span-5">
             <div className="flex items-start gap-2">
               <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#DFC5A0]" aria-hidden="true" />
-              <span>{STORE_INFO.address}</span>
+              <span>{store.address}</span>
             </div>
             <div className="flex items-start gap-2">
               <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#DFC5A0]" aria-hidden="true" />
-              <span>{STORE_INFO.hours}</span>
+              <span>{store.hours}</span>
             </div>
           </div>
+
+          {store.email && <a className="text-xs underline" href={'mailto:' + store.email}>{store.email}</a>}
 
           {/* Official Store WhatsApp Link */}
           <div className="flex flex-wrap items-center gap-3 md:col-span-3 md:justify-end">
@@ -65,7 +68,7 @@ export const AtelierInfo: React.FC<AtelierInfoProps> = ({
 
         <div className="mt-4 flex flex-col gap-2.5 border-t border-[#DFC5A0]/15 pt-3 text-[11px] text-[#DFC5A0]/90 sm:flex-row sm:items-center sm:justify-between">
           <p>
-            © {new Date().getFullYear()} {STORE_INFO.name}. Todos os direitos reservados.
+            © {new Date().getFullYear()} {store.name}. Todos os direitos reservados.
           </p>
 
           <nav

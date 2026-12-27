@@ -1,7 +1,7 @@
+import { useStoreProfile } from '../data/storeProfile';
 import { HOME_HEADING } from '../data/seoMetadata';
 import React from 'react';
 import { ArrowRight, FileText, MapPin, Pencil, Truck } from 'lucide-react';
-import { STORE_INFO } from '../data/catalog';
 
 interface HeroProps {
   onExploreCatalog: () => void;
@@ -27,7 +27,7 @@ const HIGHLIGHTS = [
   {
     icon: MapPin,
     title: 'Loja física',
-    description: `${STORE_INFO.address} · ${STORE_INFO.hours}`,
+    description: '',
   },
 ];
 
@@ -35,6 +35,7 @@ export const Hero: React.FC<HeroProps> = ({
   onExploreCatalog,
   onSelectBestsellers,
 }) => {
+  const store = useStoreProfile();
   return (
     <section
       id="topo"
@@ -45,7 +46,7 @@ export const Hero: React.FC<HeroProps> = ({
           {/* Left Column (60% width): Title, Description & Secondary CTAs */}
           <div className="min-w-0">
             <p className="text-xs font-medium tracking-[0.04em] text-[#2E5545]">
-              {STORE_INFO.name}{' '}
+              {store.name}{' '}
               <span className="text-[#8A6838]" aria-hidden="true">
                 ·
               </span>{' '}
@@ -103,7 +104,7 @@ export const Hero: React.FC<HeroProps> = ({
                       {item.title}
                     </h2>
                     <p className="mt-0.5 text-xs leading-[1.45] text-[#43544B]">
-                      {item.description}
+                      {item.description || `${store.address} · ${store.hours}`}
                     </p>
                   </div>
                 </div>

@@ -30,14 +30,29 @@ function isAliasRule(rule) {
     && (rule.has?.[0]?.value ?? null) === (alias.has?.[0]?.value ?? null));
 }
 const enableAliases = !rollback && (confirmed || process.argv.includes('--featured-aliases') || config.redirects.some(isAliasRule));
-const rows = JSON.parse(readFileSync(input, 'utf8'));
+const storageOrigin = load('src/data/publicConfig.ts').match(/SUPABASE_URL = "(https:\/\/[^"]+)"/)[1];
+async function readPublicCatalog() {
+  const key = load('src/data/publicConfig.ts').match(/SUPABASE_PUBLIC_KEY = "(sb_publishable_[^"]+)"/)?.[1];
+  if (!key) throw new Error('Chave pública do catálogo não encontrada.');
+  const params = new URLSearchParams({ select: 'id,nome,categoria,descricao,imagem_url,imagem_miniatura,disponivel,preco,preco_promocional',
+    disponivel: 'eq.true', order: 'id.asc', limit: '1000' });
+  const response = await fetch(storageOrigin + '/rest/v1/produtos?' + params, {
+    headers: { apikey: key }, signal: AbortSignal.timeout(10000), redirect: 'error',
+  });
+  if (!response.ok) throw new Error('Leitura pública do catálogo falhou.');
+  const rows = await response.json();
+  if (!Array.isArray(rows) || rows.length >= 1000) throw new Error('O snapshot deve caber em uma única consulta.');
+  return rows;
+}
+const rows = input === '--read-public' ? await readPublicCatalog() : JSON.parse(readFileSync(input, 'utf8'));
 if (!Array.isArray(rows) || !rows.length) throw new Error('Exporte o catálogo público como uma lista JSON com produtos.');
 const manifest = JSON.parse(load('assets/catalog-images.js').match(/Object\.freeze\(([\s\S]+)\);/)[1]);
-const storageOrigin = load('src/data/publicConfig.ts').match(/SUPABASE_URL = "(https:\/\/[^"]+)"/)[1];
 const text = value => typeof value === 'string' ? value.replace(/\s+/gu, ' ').trim() : '';
 function thumbnail(raw) {
   try {
     const url = new URL(raw);
+    const match = /^https:\/\/floriculturacarvalho\.com\.br\/assets\/catalog\/([a-f0-9]{64}\.webp)$/.exec(url.href);
+    if (match) return existsSync(fromRoot('assets/catalog/' + match[1])) ? match[1] : undefined;
     const prefix = '/storage/v1/object/public/';
     if (url.origin !== storageOrigin || url.search || !url.pathname.startsWith(prefix)) return undefined;
     const key = decodeURIComponent(url.pathname.slice(prefix.length));
@@ -57,7 +72,17 @@ const products = available.filter(row => !enableAliases || !Object.hasOwn(active
   if (!/^[1-9]\d*$/u.test(id) || !Number.isSafeInteger(Number(id)) || !name || !category) {
     throw new Error('Registro público inválido. Confira id, nome e categoria na origem.');
   }
-  return { id, name, category, description: text(row.descricao), thumb: thumbnail(row.imagem_url) };
+  const price = value => {
+    if (!/^\d+(?:\.\d{1,2}0*)?$/u.test(String(value ?? ''))) return undefined;
+    const n = Number(value);
+    return Number.isFinite(n) && n > 0 && n <= 45035996273704.95 ? n : undefined;
+  };
+  const variable = category.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase() === 'buques';
+  const base = price(row.preco);
+  const promo = price(row.preco_promocional);
+  const displayPrice = variable || !base ? undefined : promo && promo < base ? promo : base;
+  return { id, name, category, description: text(row.descricao),
+    thumb: thumbnail(row.imagem_miniatura) ?? thumbnail(row.imagem_url), price: displayPrice };
 }).sort((a, b) => Number(a.id) - Number(b.id));
 if (!products.length || new Set(products.map(p => p.id)).size !== products.length) {
   throw new Error('Catálogo público vazio ou com IDs duplicados.');
@@ -77,4 +102,4 @@ config.redirects = [
 
 writeFileSync(fileURLToPath(fromRoot('seo/catalog.json')), JSON.stringify(products, null, 2) + '\n');
 writeFileSync(fileURLToPath(fromRoot('vercel.json')), JSON.stringify(config, null, 2) + '\n');
-console.log(products.length + ' produtos preparados para o sitemap. Nenhuma consulta de rede realizada.');
+console.log(products.length + ' produtos preparados para o sitemap. ' + (input === '--read-public' ? 'Uma consulta pública realizada.' : 'Snapshot local utilizado.'));

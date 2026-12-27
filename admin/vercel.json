@@ -33,7 +33,8 @@
       "revisao-ativar-escrita-admin": false,
       "revisao-publicacao-manual": false,
       "revisao-arquivo-produtos": false,
-      "main": false
+      "main": false,
+      "codex/integracao-main-redesign": false
     }
   }
 }

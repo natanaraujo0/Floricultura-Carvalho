@@ -1,3 +1,4 @@
+import { useCategoryLabel } from '../data/storeProfile';
 import React from 'react';
 import { CategoryId, Product } from '../types';
 import { STOREFRONT_CATEGORIES } from '../data/catalog';
@@ -25,6 +26,7 @@ export const HomeShowcase: React.FC<HomeShowcaseProps> = ({
   onSelectCategory,
   onSelectProduct,
 }) => {
+  const categoryLabel = useCategoryLabel();
   const groups = STOREFRONT_CATEGORIES.flatMap(category => {
     const cover = category.id === 'mais-vendidos'
       ? bestsellers[0]
@@ -63,7 +65,7 @@ export const HomeShowcase: React.FC<HomeShowcaseProps> = ({
                       src={cat.cover.image}
                       original={cat.cover.originalImage}
                       loading="lazy"
-                      alt={cat.label}
+                      alt={categoryLabel(cat.label)}
                       decoding="async"
                       referrerPolicy="no-referrer"
                       className={`h-full w-full transition-transform duration-200 group-hover:scale-105 ${
@@ -83,7 +85,7 @@ export const HomeShowcase: React.FC<HomeShowcaseProps> = ({
                         : 'font-medium text-[#22332B] group-hover:text-[#2E5545]'
                     }`}
                   >
-                    {cat.label}
+                    {categoryLabel(cat.label)}
                   </span>
                 </button>
               );

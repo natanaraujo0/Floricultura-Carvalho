@@ -1,7 +1,7 @@
+import { useStoreProfile, useCategoryLabel } from '../data/storeProfile';
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Heart, MessageCircle, Search, ShoppingBag, X } from 'lucide-react';
 import { CategoryId } from '../types';
-import { STORE_INFO } from '../data/catalog';
 
 interface HeaderProps {
   cartCount: number;
@@ -45,11 +45,13 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenCart,
   onNavigateSection,
 }) => {
+  const store = useStoreProfile();
+  const categoryLabel = useCategoryLabel();
   const [moreOpen, setMoreOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  const whatsappContactUrl = `https://wa.me/${STORE_INFO.whatsappNumber}?text=${encodeURIComponent(
-    `Olá, ${STORE_INFO.name}! Gostaria de falar com a loja.`
+  const whatsappContactUrl = `https://wa.me/${store.whatsappNumber}?text=${encodeURIComponent(
+    `Olá, ${store.name}! Gostaria de falar com a loja.`
   )}`;
 
   useEffect(() => {
@@ -246,7 +248,7 @@ export const Header: React.FC<HeaderProps> = ({
       <div className="border-t border-[#DFC5A0]/20 bg-[#2C4138]">
         <div className="mx-auto flex w-full max-w-[1440px] items-center justify-between gap-3 px-4 py-1.5 text-[13px] font-medium sm:justify-center sm:gap-5 sm:px-6 sm:py-2 lg:gap-7 lg:px-8">
           <nav
-            aria-label={`Categorias de ${STORE_INFO.name}`}
+            aria-label={`Categorias de ${store.name}`}
             className="no-scrollbar flex min-w-0 flex-1 items-center gap-4 overflow-x-auto sm:flex-initial sm:gap-5 lg:gap-7"
           >
             {PRIMARY_NAV_CATEGORIES.filter(item => !['baloes', 'cestas-cafe'].includes(item.id) || availableCategories.includes(item.id)).map((item) => {
@@ -265,7 +267,7 @@ export const Header: React.FC<HeaderProps> = ({
                       : 'border-transparent text-[#DFC5A0] hover:text-white'
                   }`}
                 >
-                  {item.label}
+                  {categoryLabel(item.label)}
                 </button>
               );
             })}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { catalogRepository, catalogTerm, HOME_CATEGORIES, PAGE_SIZE } from './catalogRepository';
+import { catalogPublication } from './catalogFeatures';
 import type { CategoryId, ChocolateAddon, Product } from '../types';
 
 export function useCatalog(visible: boolean, category: CategoryId, search: string, promoOnly: boolean, suggest: boolean) {
@@ -13,7 +14,8 @@ export function useCatalog(visible: boolean, category: CategoryId, search: strin
   const [settled, setSettled] = useState('');
   const [chocolates, setChocolates] = useState<ChocolateAddon[]>([]);
   const term = catalogTerm(search);
-  const key = JSON.stringify([category, term]);
+  const promoUnavailable = promoOnly && !catalogPublication;
+  const key = JSON.stringify([category, term, promoOnly]);
   const count = request.key === key ? request.count : PAGE_SIZE;
   const grouped = category === 'todos' && !listAll && !term && !promoOnly;
 
@@ -35,9 +37,9 @@ export function useCatalog(visible: boolean, category: CategoryId, search: strin
   }, [visible, retry]);
 
   useEffect(() => {
-    if (!visible || grouped || promoOnly || settled !== term) return;
+    if (!visible || grouped || promoUnavailable || settled !== term) return;
     let active = true;
-    catalogRepository.page(category, term, count).then(page => {
+    catalogRepository.page(category, term, count, promoOnly).then(page => {
       if (active) setFound({ key, ...page, error: false, count });
     }).catch(() => {
       if (active) setFound(previous => ({
@@ -45,7 +47,7 @@ export function useCatalog(visible: boolean, category: CategoryId, search: strin
       }));
     });
     return () => { active = false; };
-  }, [visible, grouped, promoOnly, settled, term, category, count, key, retry]);
+  }, [visible, grouped, promoOnly, promoUnavailable, settled, term, category, count, key, retry]);
 
   useEffect(() => {
     if (!suggest) return;
@@ -56,13 +58,14 @@ export function useCatalog(visible: boolean, category: CategoryId, search: strin
     return () => { active = false; };
   }, [suggest]);
 
-  const products = promoOnly ? [] : grouped ? home : found.key === key ? found.products : [];
+  const products = promoUnavailable ? [] : grouped ? home : found.key === key
+    ? (promoOnly ? found.products.filter(product => product.isPromo) : found.products) : [];
   return {
     home, bestsellers, homeReady: homeStatus !== 'loading', grouped, products, listAll, chocolates,
     availableCategories: [...new Set([...home, ...products].map(product => product.category))],
-    unavailable: !promoOnly && (grouped ? homeStatus === 'error' : found.key === key && found.error),
-    loading: !promoOnly && (grouped ? homeStatus === 'loading' : found.key !== key || found.count !== count),
-    hasMore: !promoOnly && !grouped && found.key === key && found.hasMore,
+    unavailable: !promoUnavailable && (grouped ? homeStatus === 'error' : found.key === key && found.error),
+    loading: !promoUnavailable && (grouped ? homeStatus === 'loading' : found.key !== key || found.count !== count),
+    hasMore: !promoUnavailable && !grouped && found.key === key && found.hasMore,
     loadMore: () => setRequest({ key, count: count + PAGE_SIZE }),
     retry: () => setRetry(value => value + 1),
     showAll: () => setListAll(true),

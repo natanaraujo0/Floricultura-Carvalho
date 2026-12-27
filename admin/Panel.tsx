@@ -5,6 +5,7 @@ import type { ImageReview } from '../src/admin/imageOptimization';
 import { categories as initialCategories, products as initialProducts, clean, money, kib, usage, saved, persist, getPhoto, putPhoto, listPhotos, hashPhoto } from './model';
 import type { Category, Photo, Product, Settings } from './model';
 import { flowerColors, ROSE_TIERS } from '../src/data/flowerRules';
+import { publishStaticPair } from './mediaPublication';
 
 import { StoreSettings } from './StoreSettings';
 import { ManageCategories } from './ManageCategories';
@@ -111,6 +112,10 @@ function ProductForm({product, categories, createCategory, close, save}: {produc
       setError('Confira o nome, a categoria e o preço. A promoção deve ser menor que o preço normal.');
       return;
     }
+    if (!photo && !product?.hash) {
+      setError('Selecione uma foto para preparar os dois arquivos WebP antes de cadastrar o produto.');
+      return;
+    }
     setError('');
     setDraft({
       id: product?.id ?? crypto.randomUUID(), date: product ? product.date : new Date().toISOString().slice(0, 10),
@@ -124,14 +129,19 @@ function ProductForm({product, categories, createCategory, close, save}: {produc
     if (!draft || busy) return;
     setBusy(true); setError('');
     try {
-      if (photo && !photo.duplicate) await putPhoto(photo.item);
-      save(draft);
+      let hash = draft.hash;
+      if (photo) {
+        const published = await publishStaticPair(photo.item.thumb, photo.item.main, {localOnly:true});
+        hash = published.principal;
+        if (!photo.duplicate) await putPhoto(photo.item);
+      }
+      save({...draft, hash});
     } catch { setError('O armazenamento local não conseguiu salvar. Confira o espaço disponível e tente novamente.'); }
     finally { setBusy(false); }
   }
 
   return <section className="panel form-panel">
-    <div className="section-head"><div><h2>{product ? 'Editar produto' : 'Cadastrar produto'}</h2><p>Os dados desta simulação ficam neste navegador.</p></div><button className="button secondary" onClick={close} disabled={busy}><X size={16}/> Fechar</button></div>
+    <div className="section-head"><div><h2>{product ? 'Editar produto' : 'Cadastrar produto'}</h2><p>Dados simulados no navegador; imagens WebP gravadas como arquivos locais da prévia.</p></div><button className="button secondary" onClick={close} disabled={busy}><X size={16}/> Fechar</button></div>
     <form onSubmit={reviewProduct} onChange={() => setDraft(undefined)}>
       <div className="form-grid">
         <label>Nome<input name="name" required maxLength={100} value={name} onChange={e => setName(e.target.value)}/></label>
@@ -162,7 +172,7 @@ function ProductForm({product, categories, createCategory, close, save}: {produc
       </div>
       {error && <p className="error" role="alert">{error}</p>}
       {!draft && <button className="button primary" disabled={busy || imageFailed}>Revisar publicação</button>}
-      {draft && <div className="confirm"><strong>Confirme a publicação simulada</strong><p>{draft.name} · {money(draft.promotion ?? draft.cents)} · {draft.available ? 'Disponível' : 'Indisponível'}</p><button type="button" className="button primary" onClick={() => void confirm()} disabled={busy}><Check size={16}/> Confirmar publicação simulada</button></div>}
+      {draft && <div className="confirm"><strong>Confirme o cadastro simulado</strong><p>{draft.name} · {money(draft.promotion ?? draft.cents)} · {draft.available ? 'Disponível' : 'Indisponível'}</p><p>Os metadados ficam no navegador. O WebP é gravado na pasta local de arquivos estáticos; nada é enviado ao Supabase nem à hospedagem.</p><button type="button" className="button primary" onClick={() => void confirm()} disabled={busy}><Check size={16}/> Confirmar cadastro simulado</button></div>}
     </form>
   </section>;
 }
@@ -226,11 +236,6 @@ function StoragePage() {
 export default function Panel({logout}: {logout(): void}) {
   const [page, setPage] = useState<Page>('Visão geral');
   const [open, setOpen] = useState(false);
-  const menuButton = useRef<HTMLButtonElement>(null);
-  const closeButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (open) closeButton.current?.focus();
-  }, [open]);
   const [products, setProducts] = useState(() => saved('products', initialProducts));
   const [categories, setCategories] = useState(() => {
     const stored = saved('categories', initialCategories);
@@ -249,10 +254,6 @@ export default function Panel({logout}: {logout(): void}) {
   const [since, setSince] = useState('');
   const [index, setIndex] = useState(1);
   function go(next: Page) { setPage(next); setOpen(false); setEditor(undefined); setNotice(''); }
-  function closeMenu() {
-    setOpen(false);
-    menuButton.current?.focus();
-  }
   function apply<T>(key: string, data: T, set: (data:T)=>void, message: string) {
     try { persist(key,data); set(data); setNotice(message); } catch { setNotice('Falha ao salvar neste navegador.'); }
   }
@@ -300,16 +301,15 @@ export default function Panel({logout}: {logout(): void}) {
     {label:'Em promoção', value:products.filter(p=>p.promotion !== undefined).length, description:'Itens com preço promocional definido.', icon:Tags},
     {label:'Mais vendidos', value:products.filter(p=>p.best).length, description:'Itens marcados para essa vitrine.', icon:Star},
   ];
-  return <div className="shell" onKeyDown={event => { if (open && event.key === 'Escape') closeMenu(); }}>
-    {open && <button className="overlay" tabIndex={-1} aria-label="Fechar menu" onClick={closeMenu}/>}
-    <aside id="admin-menu" className={open ? 'side open' : 'side'}>
+  return <div className="shell">
+    {open && <button className="overlay" aria-label="Fechar menu" onClick={() => setOpen(false)}/>}
+    <aside className={open ? 'side open' : 'side'}>
       <div className="brand"><div className="brand-mark"><Flower2 size={22}/></div><span>Floricultura<strong>Carvalho</strong></span></div>
-      <button ref={closeButton} type="button" className="close-menu" onClick={closeMenu}><X size={18}/> Fechar menu</button>
       <nav aria-label="Administração">{navigation.map(item => <button key={item.name} aria-current={page === item.name ? 'page' : undefined} onClick={() => go(item.name)}><item.icon size={19}/>{item.name}</button>)}</nav>
       <button className="logout" onClick={logout}><LogOut size={18}/> Sair</button>
     </aside>
     <main className="workspace">
-      <header className="top"><div><button ref={menuButton} className="icon menu" aria-label="Abrir menu" aria-controls="admin-menu" aria-expanded={open} onClick={() => setOpen(!open)}><Menu size={24}/></button><span className="breadcrumb">Administração <ChevronRight size={14}/> {page}</span></div><div className="top-actions"><span className="pill gold">{page === 'Armazenamento' ? 'Dados do navegador' : integratedCatalog ? 'Modo integrado' : 'Dados simulados'}</span><a className="button secondary" href={storeUrl} target="_blank" rel="noopener noreferrer">Ver loja <ArrowRight size={16}/></a></div></header>
+      <header className="top"><div><button className="icon menu" aria-label="Abrir menu" aria-expanded={open} onClick={() => setOpen(!open)}><Menu size={24}/></button><span>Administração <ChevronRight size={14}/> {page}</span></div><div className="top-actions"><span className="pill gold">{page === 'Armazenamento' ? 'Dados do navegador' : integratedCatalog ? 'Modo integrado' : 'Dados simulados'}</span><a className="button secondary" href={storeUrl} target="_blank" rel="noopener noreferrer">Ver loja <ArrowRight size={16}/></a></div></header>
       <div className="content">
         <div className="page-head"><div><p className="eyebrow">FLORICULTURA CARVALHO</p><h1>{page}</h1><p>{{'Visão geral':'Acompanhe a disponibilidade, as promoções e a organização do catálogo.',Produtos:'Gerencie os produtos e prepare as próximas alterações da vitrine.',Categorias:'Organize os produtos nas categorias da loja.',Armazenamento:'Confira o espaço ocupado e a estimativa de transferência.',Configurações:'Atualize os dados de atendimento da loja.'}[page]}</p></div>
         {!integratedCatalog && (page === 'Visão geral' || page === 'Produtos') && <button className="button primary" onClick={() => {go('Produtos');setEditor('new');}}><Plus size={17}/> Novo produto</button>}</div>

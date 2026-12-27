@@ -10,3 +10,7 @@
 .filters .button{align-self:end}
 
 .top-actions,.row-actions{display:flex;gap:8px;flex-wrap:wrap}.top-actions a{text-decoration:none}.storage-panels{display:grid;gap:14px}.storage-panels li strong{text-align:right}
+
+.login form label{margin-top:12px}.login form .button{margin-right:8px}
+
+.archived-products>li{display:block}.archived-products small{display:block;color:var(--muted);margin-top:3px}.catalog-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}.button.danger{border:1px solid #8d3c31;color:#8d3c31;background:#fff7f4}.button.danger:hover{background:#f6e5df}

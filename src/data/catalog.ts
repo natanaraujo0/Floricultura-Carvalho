@@ -1,3 +1,4 @@
+import { legacyStoragePhoto, productPhotoUrl, staticProductPhoto } from './staticProductPhoto';
 import type { CategoryId, CategoryMeta, ChocolateAddon, Product } from '../types';
 import imageManifest from '../../assets/catalog-images.js?raw';
 import { SUPABASE_URL, STORE_INFO } from './publicConfig';
@@ -25,28 +26,40 @@ export function foldText(text: string): string {
 
 const variants = JSON.parse(imageManifest.match(/Object\.freeze\(([\s\S]+)\);/)?.[1] ?? '{}') as Record<string, { thumb: string; detail: string }>;
 const assetBase = import.meta.env?.BASE_URL ?? '/';
-function productImages(raw: unknown) {
+function productImages(raw: unknown, thumbnail: unknown) {
   if (typeof raw !== 'string') return {};
+  const localPrincipal = staticProductPhoto(raw);
+  if (localPrincipal) {
+    return {
+      originalImage: localPrincipal,
+      image: productPhotoUrl(typeof thumbnail === 'string' ? thumbnail : undefined) ?? localPrincipal,
+      detailImage: localPrincipal,
+    };
+  }
   try {
     const url = new URL(raw);
-    if (url.protocol !== 'https:' || url.username || url.password) return {};
-    const originalImage = url.href;
+    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) return {};
     const prefix = '/storage/v1/object/public/';
-    if (url.origin === SUPABASE_URL && !url.search && url.pathname.startsWith(prefix)) {
+    if (url.origin === SUPABASE_URL && url.pathname.startsWith(prefix)) {
       const key = decodeURIComponent(url.pathname.slice(prefix.length));
       const mapped = Object.hasOwn(variants, key) ? variants[key] : undefined;
-      if (mapped) return {
-        originalImage,
-        image: assetBase + 'assets/catalog/' + mapped.thumb,
-        detailImage: assetBase + 'assets/catalog/' + mapped.detail,
+      if (mapped) {
+        const detail = staticProductPhoto('/assets/catalog/' + mapped.detail);
+        const thumb = staticProductPhoto('/assets/catalog/' + mapped.thumb);
+        if (detail && thumb) return { originalImage: detail, image: thumb, detailImage: detail };
+      }
+      const legacy = legacyStoragePhoto(raw);
+      if (legacy) return {
+        originalImage: legacy,
+        image: legacyStoragePhoto(typeof thumbnail === 'string' ? thumbnail : undefined) ?? legacy,
+        detailImage: legacy,
       };
     }
-    return { originalImage, image: originalImage, detailImage: originalImage };
+    return {};
   } catch {
     return {};
   }
 }
-
 function priceInReais(value: unknown): number | null {
   if (typeof value !== 'number' && typeof value !== 'string') return null;
   const amount = String(value).trim();
@@ -70,18 +83,21 @@ export function normalizeProduct(row: Record<string, unknown>, useFeaturedFlag =
   const category = STOREFRONT_CATEGORIES.find(item => foldText(item.label) === foldText(label));
   const description = typeof row.descricao === 'string' ? row.descricao : '';
   const idCategory = category?.id ?? 'todos';
-  const basePrice = idCategory === 'buques' ? ROSE_TIERS[0].price : priceInReais(row.preco);
+  const normalPrice = idCategory === 'buques' ? ROSE_TIERS[0].price : priceInReais(row.preco);
+  const offer = idCategory === 'buques' ? null : priceInReais(row.preco_promocional);
+  const isPromo = offer !== null && normalPrice !== null && offer < normalPrice;
+  const basePrice = isPromo ? offer : normalPrice;
   return {
     id, name, category: idCategory, categoryLabel: category?.label ?? label,
     shortDescription: description, fullDescription: description,
-    basePrice,
+    basePrice, isPromo, originalPrice: isPromo ? normalPrice : undefined,
     isBestseller: useFeaturedFlag ? row.is_best_seller === true : idCategory === 'mais-vendidos',
     isFeatured: useFeaturedFlag ? row.is_featured === true : idCategory === 'mais-vendidos',
     priceFrom: idCategory === 'buques',
     colors: flowerColors(idCategory, name + ' ' + description),
     stemTiers: idCategory === 'buques' ? ROSE_TIERS : undefined,
     includes: [], availabilityNote: '',
-    ...productImages(row.imagem_url),
+    ...productImages(row.imagem_url, row.imagem_miniatura),
   };
 }
 

@@ -1,3 +1,4 @@
+import { useCategoryLabel } from '../data/storeProfile';
 import React, { useEffect } from 'react';
 import { CatalogImage } from './CatalogImage';
 import { ArrowRight, Heart, Trash2, X } from 'lucide-react';
@@ -26,6 +27,7 @@ export const FavoritesDrawer: React.FC<FavoritesDrawerProps> = ({
   onClearFavorites,
   onExploreCatalog,
 }) => {
+  const categoryLabel = useCategoryLabel();
   useEffect(() => {
     if (!isOpen) return;
 
@@ -154,7 +156,7 @@ export const FavoritesDrawer: React.FC<FavoritesDrawerProps> = ({
                     {/* Info + Actions */}
                     <div className="min-w-0 flex-1">
                       <p className="text-[11px] font-medium text-[#8A6838]">
-                        {product.categoryLabel}
+                        {categoryLabel(product.categoryLabel)}
                       </p>
 
                       <h3 className="font-display mt-0.5 line-clamp-2 text-[15px] font-semibold leading-snug text-[#22332B]">

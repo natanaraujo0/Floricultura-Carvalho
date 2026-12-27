@@ -1,6 +1,6 @@
+import { useStoreProfile } from '../data/storeProfile';
 import React, { useEffect } from 'react';
 import { Cookie, ShieldCheck, SlidersHorizontal, X } from 'lucide-react';
-import { STORE_INFO } from '../data/catalog';
 import { POLICY_COMPANY, POLICY_COPY, type PolicyDocType } from '../data/policies';
 
 
@@ -32,6 +32,7 @@ export const CookieConsent: React.FC<CookieConsentProps> = ({
   onClosePreferences,
   onClosePolicyDoc,
 }) => {
+  const store = useStoreProfile();
   useEffect(() => {
     if (!isPreferencesOpen && !activePolicyDoc) return;
 
@@ -78,7 +79,7 @@ export const CookieConsent: React.FC<CookieConsentProps> = ({
 
                 <div className="min-w-0 flex-1">
                   <p className="font-display text-sm font-semibold text-white">
-                    Sua privacidade na {STORE_INFO.name}
+                    Sua privacidade na {store.name}
                   </p>
                   <p className="mt-0.5 text-xs leading-relaxed text-[#FAF8F5]/85">
                     Usamos o armazenamento do navegador para manter a sacola e os favoritos.
@@ -282,7 +283,7 @@ export const CookieConsent: React.FC<CookieConsentProps> = ({
                   <span>Preferências de cookies</span>
                 </button>
               ) : (
-                <span className="text-[11px] text-[#5A6B62]">{STORE_INFO.name}</span>
+                <span className="text-[11px] text-[#5A6B62]">{store.name}</span>
               )}
 
               <button

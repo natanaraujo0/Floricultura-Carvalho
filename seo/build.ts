@@ -11,6 +11,7 @@ interface SnapshotProduct {
   category: string;
   description: string;
   thumb?: string;
+  price?: number;
 }
 
 const escape = (text: string) => text.replace(/[&<>"']/gu, char => ({
@@ -114,11 +115,27 @@ export function storefrontSeo(root: string): { plugin: Plugin; ids: string[]; qu
       '<meta name="twitter:card" content="summary">',
     ];
     if (!indexed) head.push('<meta name="robots" content="noindex, nofollow">');
+    if (product) {
+      const price = typeof product.price === 'number' && Number.isFinite(product.price) && product.price > 0 ? product.price : undefined;
+      const schema = { '@context': 'https://schema.org', '@type': 'Product', sku: product.id,
+        name: product.name, description: summary, url: canonical,
+        ...(product.thumb && { image: [image] }),
+        ...(price !== undefined && product.thumb && {
+          offers: { '@type': 'Offer', url: canonical, priceCurrency: 'BRL', price: price.toFixed(2),
+            availability: 'https://schema.org/InStock' },
+        }),
+      };
+      head.push('<script type="application/ld+json">' + JSON.stringify(schema).replace(/</g, '\\u003c') + '</script>');
+    }
     if (!product) head.push('<script type="application/ld+json">' + JSON.stringify(floricultura).replace(/</g, '\\u003c') + '</script>');
 
     const visible = product
       ? '<h1 class="text-2xl font-semibold">' + escape(product.name) + '</h1><p>' + escape(product.category)
-        + '</p><p>' + escape(product.description || summary) + '</p><a href="/">Voltar ao catálogo</a>'
+        + '</p><p>' + escape(product.description || summary) + '</p>'
+        + (product.thumb ? '<img width="480" src="' + escape(image) + '" alt="' + escape(product.name) + '">' : '')
+        + (product.thumb && typeof product.price === 'number' && product.price > 0
+          ? '<p>' + escape(product.price.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })) + '</p>' : '')
+        + '<a href="/">Voltar ao catálogo</a>'
       : '<h1 class="text-2xl font-semibold">' + escape(HOME_HEADING) + '</h1><p>' + escape(HOME_DESCRIPTION)
         + '</p><p>' + escape(POLICY_COMPANY.address + ', CEP ' + POLICY_COMPANY.postalCode)
         + '</p><h2 class="text-lg font-semibold">Catálogo da Floricultura Carvalho</h2><ul>'

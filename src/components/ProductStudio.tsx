@@ -1,3 +1,4 @@
+import { useCategoryLabel } from '../data/storeProfile';
 import React, { useMemo, useState } from 'react';
 import { CatalogImage } from './CatalogImage';
 import {
@@ -32,6 +33,7 @@ export const ProductStudio: React.FC<ProductStudioProps> = ({
   onNavigateCategory,
   onAddToCart,
 }) => {
+  const categoryLabel = useCategoryLabel();
   const [selectedColor, setSelectedColor] = useState<string>(
     product.colors?.find(color => color.id === 'vermelha')?.label ?? ''
   );
@@ -111,7 +113,7 @@ export const ProductStudio: React.FC<ProductStudioProps> = ({
           onClick={() => onNavigateCategory(product.category)}
           className="cursor-pointer shrink-0 rounded-lg px-1.5 py-1 font-medium text-[#2E5545] transition-colors hover:bg-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2E5545]"
         >
-          {product.categoryLabel}
+          {categoryLabel(product.categoryLabel)}
         </button>
 
         <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#8A6838]" aria-hidden="true" />
@@ -152,7 +154,7 @@ export const ProductStudio: React.FC<ProductStudioProps> = ({
           {/* Availability & Discreet Favorite / Share Row */}
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-medium text-[#2E5545]">
-              {product.categoryLabel}
+              {categoryLabel(product.categoryLabel)}
             </p>
 
             <div className="flex items-center gap-1.5">

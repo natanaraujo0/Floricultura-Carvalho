@@ -1,12 +1,13 @@
 import { CATEGORIES, STOREFRONT_CATEGORIES, asChocolate, foldText, isProductId, normalizeProduct } from './catalog';
 import { SUPABASE_PUBLIC_KEY, SUPABASE_URL } from './publicConfig';
 import type { CategoryId, Product } from '../types';
-import { featuredDemo, migratedProductIds, useFeaturedFlag } from './catalogFeatures';
+import { catalogPublication, featuredDemo, migratedProductIds, useFeaturedFlag } from './catalogFeatures';
 
 export const PREVIEW_SIZE = 4;
 export const PAGE_SIZE = 12;
 const FRESHNESS_MS = 5 * 60_000;
-const BASE_FIELDS = 'id,nome,descricao,preco,categoria,imagem_url,disponivel';
+const BASE_FIELDS = 'id,nome,descricao,preco,categoria,imagem_url,disponivel' +
+  (catalogPublication ? ',preco_promocional,imagem_miniatura' : '');
 const accentClasses: Record<string, string> = { a: '[aáàâãä]', e: '[eéèêë]', i: '[iíìîï]', o: '[oóòôõö]', u: '[uúùûü]', c: '[cç]', n: '[nñ]' };
 function accentPattern(term: string): string {
   return Array.from(foldText(term), char => accentClasses[char] ?? char.replace(/[.*+?^$\x7b\x7d()|[\]\\]/g, '\\$&')).join('');
@@ -85,8 +86,8 @@ export function createCatalogRepository(fetcher: typeof fetch = (...args) => fet
     return filters;
   }
 
-  function getFeed(category: CategoryId, term: string, priced = false): Feed {
-    const key = JSON.stringify([category, term, priced]);
+  function getFeed(category: CategoryId, term: string, priced = false, promo = false): Feed {
+    const key = JSON.stringify([category, term, priced, promo]);
     const existing = feeds.get(key);
     if (existing) return existing;
     if (term) {
@@ -94,6 +95,7 @@ export function createCatalogRepository(fetcher: typeof fetch = (...args) => fet
       if (oldSearches.length >= 10) feeds.delete(oldSearches[0][0]);
     }
     const filters = filtersFor(category, term);
+    if (promo) filters.preco_promocional = 'not.is.null';
     if (priced) filters.preco = 'gte.0.01';
     if (useFeaturedFlag && !priced && !['todos', 'mais-vendidos'].includes(category)) {
       filters.order = 'is_featured.desc,id.asc';
@@ -128,8 +130,8 @@ export function createCatalogRepository(fetcher: typeof fetch = (...args) => fet
     return slice(feed, count);
   }
 
-  function page(category: CategoryId, term: string, count = PAGE_SIZE) {
-    return ensure(getFeed(category, term), count, true);
+  function page(category: CategoryId, term: string, count = PAGE_SIZE, promo = false) {
+    return ensure(getFeed(category, term, false, promo), count, true);
   }
 
   function preview(category: CategoryId) {

@@ -1,3 +1,4 @@
+import { productPhotoUrl } from './staticProductPhoto';
 import type { CartItem, Product } from '../types';
 import { asChocolate, formatBRL, isProductId } from './catalog';
 import { canonicalProductId } from './catalogFeatures';
@@ -75,14 +76,6 @@ export function cartIds(items: CartSelection[]) {
   return [...new Set(items.flatMap(item => [canonicalProductId(item.productId), ...item.addons.map(addon => addon.id)]))];
 }
 
-function securePhoto(value?: string) {
-  if (!value) return undefined;
-  try {
-    const url = new URL(value);
-    return url.protocol === 'https:' && !url.username && !url.password ? url.href : undefined;
-  } catch { return undefined; }
-}
-
 export function reconcileCart(items: CartSelection[], lookup: (id: string) => Product | undefined): CartItem[] {
   const result: CartItem[] = [];
   for (const item of items) {
@@ -101,7 +94,7 @@ export function reconcileCart(items: CartSelection[], lookup: (id: string) => Pr
       const addon = candidate && asChocolate(candidate);
       const cents = priceCents(addon?.price ?? null);
       return addon && cents !== null
-        ? [{ id, name: addon.name, priceCents: cents, originalImage: securePhoto(addon.originalImage) }]
+        ? [{ id, name: addon.name, priceCents: cents, originalImage: productPhotoUrl(addon.originalImage) }]
         : [];
     });
     const selection = {
@@ -111,7 +104,7 @@ export function reconcileCart(items: CartSelection[], lookup: (id: string) => Pr
     const line: CartItem = {
       ...selection, needsColor: needsColor ? true : undefined, cartKey: selectionKey(selection), productName: product.name,
       categoryLabel: product.categoryLabel, image: product.image,
-      originalImage: securePhoto(product.originalImage), illustrationVariant: product.illustrationVariant,
+      originalImage: productPhotoUrl(product.originalImage), illustrationVariant: product.illustrationVariant,
       unitPriceCents: base + addons.reduce((sum, addon) => sum + addon.priceCents, 0),
     };
     const next = mergeCart(result, [line]);

@@ -5,6 +5,6 @@ export const STORE_INFO = {
   name: "Floricultura Carvalho",
   tagline: "Flores que encantam, gestos que marcam.",
   address: "Rua Luiz Gonzaga dos Santos, 702 — Maracanaú, CE",
-  hours: "Consulte o horário de atendimento pelo WhatsApp",
+  hours: "Segunda a sábado: das 08h às 20h30. Domingo: das 08h às 13h.",
   whatsappNumber: "5585994307093",
 };
