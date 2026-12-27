@@ -50,11 +50,14 @@ async function canReuseProfile(profile: Uint8Array, encoded: Blob) {
   return browserProfile?.length === profile.length && profile.every((byte, i) => byte === browserProfile[i]);
 }
 
+type Encoder = (context: CanvasRenderingContext2D, quality: number) => Promise<Blob>;
+
 async function encode(
   image: HTMLImageElement,
   limit: number,
   maxSide: number,
   originalBytes: number,
+  convert: Encoder,
 ): Promise<OptimizedVariant & { blob: Blob }> {
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('2d');
@@ -69,8 +72,7 @@ async function encode(
       context.imageSmoothingQuality = 'high';
       context.drawImage(image, 0, 0, canvas.width, canvas.height);
       for (const quality of [0.88, 0.80, 0.72]) {
-        const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, WEBP, quality));
-        if (!blob || blob.type !== WEBP) throw new Error('Este navegador não consegue gerar WebP.');
+        const blob = await convert(context, quality);
         if (blob.size <= limit) {
           return {
             blob, width: canvas.width, height: canvas.height, bytes: blob.size,
@@ -90,7 +92,23 @@ async function encode(
 
 // Call on file selection. Render the review locally and call confirm only from the
 // authenticated administrator's explicit confirmation action.
-export async function prepareImageReview(file: File): Promise<ImageReview> {
+export async function prepareImageReview(
+  file: File,
+  fallback?: (pixels: ImageData, quality: number) => Promise<Blob>,
+  progress?: (message: string) => void,
+): Promise<ImageReview> {
+  let useFallback = false;
+  const convert: Encoder = async (context, quality) => {
+    const {canvas} = context;
+    if (!useFallback) {
+      const native = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, WEBP, quality))
+        .catch(() => null);
+      if (native?.type === WEBP && native.size) return native;
+      useFallback = true;
+    }
+    if (!fallback) throw new Error('Este navegador não consegue gerar WebP.');
+    return fallback(context.getImageData(0, 0, canvas.width, canvas.height), quality);
+  };
   if (!ACCEPTED.has(file.type) || !file.size || file.size > 35 * KIB * KIB) {
     throw new Error('Selecione uma foto JPG, PNG ou WebP de até 35 MiB.');
   }
@@ -105,7 +123,7 @@ export async function prepareImageReview(file: File): Promise<ImageReview> {
     const inputProfile = file.type === WEBP && file.size <= IMAGE_LIMITS.detail
       ? stillWebPProfile(await file.arrayBuffer()) : null;
     const optimize = async (limit: number, maxSide: number) => {
-      const encoded = await encode(image, limit, maxSide, file.size);
+      const encoded = await encode(image, limit, maxSide, file.size, convert);
       if (inputProfile && file.size < encoded.bytes && file.size <= limit &&
           image.naturalWidth === encoded.width && image.naturalHeight === encoded.height &&
           await canReuseProfile(inputProfile, encoded.blob)) {
@@ -113,7 +131,9 @@ export async function prepareImageReview(file: File): Promise<ImageReview> {
       }
       return encoded;
     };
+    progress?.('Preparando a miniatura…');
     const { blob: thumbnailBlob, ...thumbnail } = await optimize(IMAGE_LIMITS.thumbnail, 480);
+    progress?.('Preparando a foto principal…');
     const { blob: detailBlob, ...detail } = await optimize(IMAGE_LIMITS.detail, 1600);
     const thumbnailUrl = URL.createObjectURL(thumbnailBlob);
     const detailUrl = URL.createObjectURL(detailBlob);
