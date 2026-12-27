@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Archive, ArrowDownUp, ArrowLeft, ArrowRight, Box, PackageCheck, Search, Star, Tags } from 'lucide-react';
+import { Archive, ArrowDownUp, ArrowLeft, ArrowRight, Box, PackageCheck, Search, Star, Tags, Trash2 } from 'lucide-react';
 import { ROSE_TIERS } from '../src/data/flowerRules';
 import { catalogAdminRpc, readCatalog, type CatalogRow } from './auth';
 import { clean, money, hashPhoto, getPhoto, putPhoto } from './model';
@@ -53,6 +53,8 @@ const brl = (value: number) => new Intl.NumberFormat('pt-BR', {style:'currency',
 export default function CatalogEditor({page, newRequest = 0, onViewCatalog}: {
   page: 'Visão geral' | 'Produtos'; newRequest?: number; onViewCatalog(): void;
 }) {
+  const [archiveRequest, setArchiveRequest] = useState<{deleteId?: string}>();
+  const title = useRef<HTMLHeadingElement>(null);
   const [overview, setOverview] = useState<Overview>();
   const [publicRows, setPublicRows] = useState<CatalogRow[]>([]);
   const [editor, setEditor] = useState<Editor>();
@@ -114,8 +116,22 @@ export default function CatalogEditor({page, newRequest = 0, onViewCatalog}: {
     finally { inFlight.current = false; setBusy(false); }
   }
 
+  useEffect(() => {
+    if (page === 'Produtos' && editor) {
+      title.current?.focus();
+      title.current?.scrollIntoView({block:'center'});
+    }
+  }, [page, editor?.rascunho]);
+
+  function showArchive(deleteId?: string) {
+    choose(undefined);
+    onViewCatalog();
+    setArchiveRequest({deleteId});
+  }
+
   function open(id: string, draft: boolean) {
     void run(async () => {
+      if (dirty && !window.confirm('Descartar as alterações ainda não salvas?')) return;
       if (draft) {
         const saved = await catalogAdminRpc<Saved | null>('fc_editor_catalogo',{alvo:null,rascunho:id});
         if (!saved) throw new Error('Rascunho encerrado. Atualize a lista.');
@@ -127,6 +143,7 @@ export default function CatalogEditor({page, newRequest = 0, onViewCatalog}: {
         choose({rascunho:draft?.id ?? crypto.randomUUID(),versao:draft?.versao ?? 0,id,
           base:draft ? draft.base ?? null : product.base,dados:draft?.dados ?? product.dados});
       }
+      onViewCatalog();
     });
   }
 
@@ -187,33 +204,44 @@ export default function CatalogEditor({page, newRequest = 0, onViewCatalog}: {
 
   function archive() {
     if (!editor?.id || !editor.base || editor.versao > 0 || dirty || protectedLinks.has(editor.id)) return;
-    if (!window.confirm('Excluir "' + editor.dados.nome + '" da vitrine e da lista? O registro e as imagens serão preservados.')) return;
+    if (!window.confirm('Arquivar "' + editor.dados.nome + '" da vitrine e da lista? O registro e as imagens serão preservados.')) return;
     const { id, base } = editor;
     void run(async () => {
       const done = await catalogAdminRpc<boolean>('fc_arquivar_produto', { alvo: id, base });
-      if (done !== true) throw new Error('A exclusão não foi confirmada.');
+      if (done !== true) throw new Error('O arquivamento não foi confirmado.');
       choose(undefined);
-      setMessage('Produto removido da vitrine e da lista.');
-      await readOverview();
-    });
-  }
-
-  function archiveFromList(product: ProductView) {
-    if (product.protegido || !window.confirm('Arquivar "' + product.nome + '"? O cadastro e as imagens serão preservados.')) return;
-    void run(async () => {
-      const current = await catalogAdminRpc<{base:string; rascunho:Saved|null} | null>(
-        'fc_editor_catalogo', {alvo:product.id,rascunho:null},
-      );
-      if (!current?.base || current.rascunho) throw new Error('Conclua ou descarte o rascunho antes de arquivar este produto.');
-      const archived = await catalogAdminRpc<boolean>('fc_arquivar_produto', {alvo:product.id,base:current.base});
-      if (archived !== true) throw new Error('O arquivamento não foi confirmado.');
       setMessage('Produto arquivado. O cadastro e as imagens foram preservados.');
       await readOverview();
     });
   }
 
+  function archiveFromList(product: ProductView, deleting = false) {
+    if (product.protegido || protectedLinks.has(product.id) || (deleting && product.id === '1')) return;
+    if (dirty) {
+      setError('Volte a Produtos e salve ou descarte as alterações pendentes antes de continuar.');
+      return;
+    }
+    const question = deleting
+      ? 'Arquivar “' + product.nome + '” para iniciar a exclusão? Na próxima etapa você precisará digitar EXCLUIR. Se cancelar lá, o produto ficará arquivado.'
+      : 'Arquivar “' + product.nome + '”? O cadastro e as imagens serão preservados.';
+    if (!window.confirm(question)) return;
+    void run(async () => {
+      const current = await catalogAdminRpc<{base:string; dados:Details; rascunho:Saved|null} | null>(
+        'fc_editor_catalogo', {alvo:product.id,rascunho:null},
+      );
+      if (!current?.base || current.dados.nome !== product.nome) throw new Error('Produto alterado. Atualize a lista e confira o cadastro.');
+      if (current.rascunho) throw new Error('Conclua ou descarte o rascunho antes de arquivar este produto.');
+      const archived = await catalogAdminRpc<boolean>('fc_arquivar_produto', {alvo:product.id,base:current.base});
+      if (archived !== true) throw new Error('O arquivamento não foi confirmado.');
+      if (editor?.id === product.id) choose(undefined);
+      setMessage('Produto arquivado. O cadastro e as imagens foram preservados.');
+      await readOverview();
+      if (deleting) showArchive(product.id);
+    });
+  }
+
   function manageArchive(row: ArchivedProduct, action: 'restaurar' | 'excluir', confirmation = '') {
-    if (protectedLinks.has(row.id) || (action === 'excluir' && (row.protegido || confirmation !== 'EXCLUIR'))) return;
+    if (protectedLinks.has(row.id) || (action === 'excluir' && (row.id === '1' || row.protegido !== false || !row.revisao || confirmation !== 'EXCLUIR'))) return;
     void run(async () => {
       const ok = await catalogAdminRpc<boolean>('fc_gerenciar_arquivo', {
         alvo: row.id, revisao: row.revisao, acao: action, confirmacao: confirmation,
@@ -311,7 +339,10 @@ export default function CatalogEditor({page, newRequest = 0, onViewCatalog}: {
       <div className="row-actions">
         {product.protegido ? <span className="pill">Histórico protegido</span> : <>
           <button className="button secondary" aria-label={'Editar ' + product.nome} disabled={busy} onClick={() => open(product.id,false)}>Editar</button>
-          <button className="button secondary" aria-label={'Arquivar ' + product.nome} disabled={busy} onClick={() => archiveFromList(product)}><Archive size={15}/> Arquivar</button>
+          {!protectedLinks.has(product.id) && <>
+            <button className="button secondary" aria-label={'Arquivar ' + product.nome} disabled={busy} onClick={() => archiveFromList(product)}><Archive size={15}/> Arquivar</button>
+            {product.id !== '1' && <button className="button danger" aria-label={'Excluir ' + product.nome} disabled={busy} onClick={() => archiveFromList(product,true)}><Trash2 size={15}/> Excluir</button>}
+          </>}
         </>}
       </div>
     </li>;
@@ -322,7 +353,15 @@ export default function CatalogEditor({page, newRequest = 0, onViewCatalog}: {
     {!overview && !error && <p role="status">Carregando os dados reais do catálogo…</p>}
     {page === 'Visão geral' && overview && <>
       <div className="metrics">{metricRows.map(metric => <article className="metric" key={metric.label}><div><span>{metric.label}</span><metric.icon size={19}/></div>
-        <strong>{metric.value}</strong><p>{metric.description}</p></article>)}</div>
+        <strong>{metric.value}</strong><p>{metric.description}</p></article>)}
+        <article className="metric archive-metric">
+          <div><span>Arquivados</span><Archive size={19}/></div>
+          <strong>{overview.arquivados?.length ?? 0}</strong>
+          <button type="button" disabled={busy} onClick={() => {
+            if (!dirty || window.confirm('Descartar alterações ainda não salvas e abrir os arquivados?')) showArchive();
+          }}>Ver arquivados</button>
+        </article>
+      </div>
       <section className="panel"><div className="section-head"><div><h2>Produtos do catálogo</h2><p>Dados atuais recebidos do catálogo administrativo.</p></div>
         <button className="button secondary" onClick={onViewCatalog}>Ver catálogo <ArrowRight size={16}/></button></div>
         {productRows(products.slice(0,5))}</section>
@@ -346,10 +385,10 @@ export default function CatalogEditor({page, newRequest = 0, onViewCatalog}: {
         <button type="button" className="button secondary" aria-label="Página anterior" disabled={currentPage===1} onClick={()=>setFilterPage(currentPage-1)}><ArrowLeft size={16}/></button>
         <button type="button" className="button secondary" aria-label="Próxima página" disabled={currentPage===pageCount} onClick={()=>setFilterPage(currentPage+1)}><ArrowRight size={16}/></button>
       </div></footer></section>
-      <ArchivedProducts rows={overview?.arquivados ?? []} busy={busy} onAction={manageArchive}/>
+      <ArchivedProducts request={archiveRequest} onOpened={() => setArchiveRequest(undefined)} rows={overview?.arquivados ?? []} busy={busy} onAction={manageArchive}/>
     </>}
     {page === 'Produtos' && editor && data && <section className="panel form-panel">
-      <div className="section-head"><h2>{editor.id ? 'Editar produto' : 'Novo produto'}</h2><button className="button secondary" disabled={busy} onClick={()=>void run(async()=>{choose(undefined);await readOverview();})}>Voltar ao catálogo</button></div>
+      <div className="section-head"><h2 ref={title} tabIndex={-1}>{editor.id ? 'Editar produto' : 'Novo produto'}</h2><button className="button secondary" disabled={busy} onClick={()=>void run(async()=>{choose(undefined);await readOverview();})}>Voltar ao catálogo</button></div>
       <form key={editor.rascunho} onSubmit={save} onChange={() => setDirty(true)}>
       <fieldset disabled={busy} className="form-grid">
         <label>Nome<input name="nome" defaultValue={data.nome ?? ''} maxLength={100} required/></label>
