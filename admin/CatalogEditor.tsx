@@ -3,6 +3,7 @@ import { Archive, ArrowDownUp, ArrowLeft, ArrowRight, Box, PackageCheck, Search,
 import { ROSE_TIERS } from '../src/data/flowerRules';
 import { catalogAdminRpc, readCatalog, type CatalogRow } from './auth';
 import { clean, money, hashPhoto, getPhoto, putPhoto } from './model';
+import { approvePhoto, thumbnailPath } from './productPhoto';
 import { publishStaticPair } from './mediaPublication';
 import { ArchivedProducts, type ArchivedProduct } from './ArchivedProducts';
 import { ProductThumbnail, productThumbnail } from './ProductThumbnail';
@@ -77,6 +78,11 @@ export default function CatalogEditor({page, newRequest = 0, onViewCatalog}: {
   const [filterPage, setFilterPage] = useState(1);
   const operation = useRef<{encoded:string; id:string} | undefined>(undefined);
   const inFlight = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const lastNewRequest = useRef(0);
 
   async function readOverview() {
@@ -94,7 +100,7 @@ export default function CatalogEditor({page, newRequest = 0, onViewCatalog}: {
   useEffect(() => {
     if (newRequest <= lastNewRequest.current) return;
     lastNewRequest.current = newRequest;
-    if (page === 'Produtos') choose(blank());
+    if (page === 'Produtos' && !inFlight.current) choose(blank());
   }, [newRequest, page]);
   useEffect(() => () => { images.forEach(image => URL.revokeObjectURL(image.url)); }, [images]);
 
@@ -147,58 +153,76 @@ export default function CatalogEditor({page, newRequest = 0, onViewCatalog}: {
     });
   }
 
-  async function send(action: 'salvar' | 'publicar' | 'descartar', details?: Details) {
-    if (!editor) return;
-    const pedido = {acao:action,rascunho:editor.rascunho,versao:editor.versao,
+  async function send(action: 'salvar' | 'publicar' | 'descartar', details?: Details, version = editor?.versao) {
+    if (!editor || !mounted.current) throw new Error('Editor fechado.');
+    const pedido = {acao:action,rascunho:editor.rascunho,versao:version,
       produto_id:editor.id,base:editor.base,...(details ? {dados:details} : {})};
     const encoded = JSON.stringify(pedido);
     if (operation.current?.encoded !== encoded) operation.current = {encoded,id:crypto.randomUUID()};
     const result = await catalogAdminRpc<Result>('fc_gravar_catalogo',{pedido:{...pedido,operacao:operation.current.id}});
     operation.current = undefined;
     if (details) {
+      if (!Number.isInteger(result?.versao) || result.versao <= 0) throw new Error('O servidor não confirmou a versão do rascunho.');
       setEditor({...editor,versao:result.versao,dados:details});
       setDirty(false);
-      setMessage('Rascunho salvo. Confira os dados antes de publicar.');
+      setMessage('Rascunho salvo.');
     } else {
       choose(undefined);
       setMessage(action === 'publicar' ? 'Publicação concluída.' : 'Rascunho descartado.');
       await readOverview();
     }
+    return result;
   }
 
-  async function publishPreparedPair() {
-    if (!preparedPair) return;
-    const published = await publishStaticPair(preparedPair.thumbnail, preparedPair.detail);
-    if (published.awaitingPublication) {
-      setMessage('Os WebP foram enviados. O domínio público ainda não os disponibiliza; aguarde a atualização automática e pressione Publicar imagens novamente. O produto ainda não foi publicado.');
-      return;
-    }
-    if (published.localOnly || !published.mediaId) {
-      setMessage('WebP gravados somente na cópia local. O par não foi registrado no Supabase e não pode ser associado a um produto real.');
-      return;
-    }
-    setSelectedMedia(published.mediaId);
-    setDirty(true);
+  function selectPhoto(id: string) {
+    setSelectedMedia(id);
     setPreparedPair(undefined);
     setImages([]);
-    setMessage(published.duplicate
-      ? 'Os arquivos WebP já existiam. Par aprovado e selecionado para este produto.'
-      : 'Par WebP publicado e aprovado. Ele já está selecionado para este produto.');
+    setDirty(true);
+  }
+
+  async function resolvePhoto() {
+    if (!preparedPair) return selectedMedia || null;
+    setMessage('Enviando a foto e a miniatura…');
+    const media = await approvePhoto(
+      () => publishStaticPair(preparedPair.thumbnail, preparedPair.detail),
+      async () => {
+        setMessage('Aguardando a foto aparecer na loja…');
+        await new Promise(resolve => setTimeout(resolve, 8000));
+        if (!mounted.current) throw new Error('Editor fechado.');
+      },
+    );
+    setOverview(old => old && {...old, midias:[media, ...(old.midias ?? []).filter(m => m.id !== media.id)]});
+    selectPhoto(media.id);
+    return media.id;
   }
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!editor) return;
+    const publish = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'publish';
     const data = new FormData(event.currentTarget);
     const category = String(data.get('categoria') ?? '');
     const tiered = clean(overview?.categorias.find(c => c.id===category)?.nome ?? '')==='buques';
     void run(async () => {
-      await send('salvar',{
-        nome:String(data.get('nome')).trim(), descricao:String(data.get('descricao')).trim(),
-        categoria_id:category, preco:tiered ? ROSE_TIERS[0].price : data.get('preco') ? Number(data.get('preco')) : null,
-        promocao:!tiered && data.get('promocao') ? Number(data.get('promocao')) : null,
-        midia_id:selectedMedia || null, disponivel:data.has('disponivel'),
-        destaque:data.has('destaque'), mais_vendido:data.has('mais_vendido'), variacoes:tiered ? [] : variations,
-      });
+      if (publish && data.has('disponivel') && !tiered && variations.length) {
+        throw new Error('Para publicar este produto como disponível, remova as variações opcionais.');
+      }
+      let version = editor.versao;
+      if (!publish || dirty || !version || preparedPair) {
+        let mediaId;
+        try { mediaId = await resolvePhoto(); }
+        finally { setMessage(''); }
+        const result = await send('salvar',{
+          nome:String(data.get('nome')).trim(), descricao:String(data.get('descricao')).trim(),
+          categoria_id:category, preco:tiered ? ROSE_TIERS[0].price : data.get('preco') ? Number(data.get('preco')) : null,
+          promocao:!tiered && data.get('promocao') ? Number(data.get('promocao')) : null,
+          midia_id:mediaId, disponivel:data.has('disponivel'),
+          destaque:data.has('destaque'), mais_vendido:data.has('mais_vendido'), variacoes:tiered ? [] : variations,
+        });
+        version = result.versao;
+      }
+      if (publish) await send('publicar', undefined, version);
     });
   }
 
@@ -255,6 +279,8 @@ export default function CatalogEditor({page, newRequest = 0, onViewCatalog}: {
   }
   function prepare(file?: File) {
     if (!file) return;
+    setPreparedPair(undefined);
+    setImages([]);
     void run(async () => {
       const { prepareImageReview } = await import('../src/admin/imageOptimization');
       const review = await prepareImageReview(file);
@@ -263,10 +289,13 @@ export default function CatalogEditor({page, newRequest = 0, onViewCatalog}: {
         const [thumbnailHash, detailHash] = await Promise.all([hashPhoto(thumbnail), hashPhoto(detail)]);
         const variants = [{image:thumbnail,name:webpFile(thumbnailHash)}, {image:detail,name:webpFile(detailHash)}];
         const hash = detailHash;
-        if (!await getPhoto(hash)) await putPhoto({ hash, thumb: thumbnail, main: detail });
+        try {
+          if (!await getPhoto(hash)) await putPhoto({ hash, thumb: thumbnail, main: detail });
+        } catch { setMessage('Sem espaço para cópia local. Você ainda pode salvar a foto neste formulário.'); }
+        if (!mounted.current) return;
         setPreparedPair({thumbnail, detail, thumbnailHash, detailHash});
         setImages(variants.map(({image,name}) => ({name,url:URL.createObjectURL(image)})));
-        setSelectedMedia('');
+
         setDirty(true);
       } finally { review.dispose(); }
     });
@@ -276,7 +305,7 @@ export default function CatalogEditor({page, newRequest = 0, onViewCatalog}: {
   useEffect(() => { setSelected(editor?.dados.categoria_id ?? ''); }, [editor?.rascunho]);
   const tiered = clean(overview?.categorias.find(c => c.id===selected)?.nome ?? '')==='buques';
   const data = editor?.dados;
-  const unsupportedPublication = Boolean(data?.disponivel && data.variacoes.length && !tiered);
+
   const localMediaPublisher = import.meta.env.DEV && location.origin === 'http://127.0.0.1:4180';
   const publicById = new Map(publicRows.map(row => [String(row.id), row]));
   const mediaById = new Map((overview?.midias ?? []).map(media => [media.id, media]));
@@ -297,12 +326,15 @@ export default function CatalogEditor({page, newRequest = 0, onViewCatalog}: {
       preco: parsedPrice(priceValue),
       promocao: parsedPrice(promoValue),
       imagem_url: publicRow?.imagem_url ?? raw.imagem_url ?? media?.principal,
-      imagem_miniatura: publicRow?.imagem_miniatura ?? raw.imagem_miniatura ?? media?.miniatura,
+      imagem_miniatura: publicRow?.imagem_miniatura ?? raw.imagem_miniatura ?? thumbnailPath(media?.miniatura),
       destaque: optionalFlag(publicRow?.is_featured, raw.is_featured, raw.destaque, details.destaque),
       mais_vendido: optionalFlag(publicRow?.is_best_seller, raw.is_best_seller, raw.mais_vendido, details.mais_vendido),
       criado_em: raw.criado_em,
     };
   });
+  const currentProduct = editor?.id ? products.find(p => p.id === editor.id) : undefined;
+  const selectedThumb = productThumbnail({imagem_miniatura:thumbnailPath(mediaById.get(selectedMedia)?.miniatura),imagem_url:null})
+    ?? (currentProduct && selectedMedia === data?.midia_id ? productThumbnail(currentProduct) : undefined);
   const matchingProducts = products.filter(p => clean(p.nome).includes(clean(filter)) &&
     (!categoryFilter || p.categoria === categoryFilter) &&
     (!availabilityFilter || p.disponivel === (availabilityFilter === 'available')) &&
@@ -348,8 +380,8 @@ export default function CatalogEditor({page, newRequest = 0, onViewCatalog}: {
     </li>;
   })}</ul> : <p className="empty">Nenhum produto corresponde aos filtros.</p>;
   return <>
-    {error && <p className="error" role="alert">{error}</p>}
-    {message && <p className="notice" role="status">{message}</p>}
+    {!(page === 'Produtos' && editor) && error && <p className="error" role="alert">{error}</p>}
+    {!(page === 'Produtos' && editor) && message && <p className="notice" role="status">{message}</p>}
     {!overview && !error && <p role="status">Carregando os dados reais do catálogo…</p>}
     {page === 'Visão geral' && overview && <>
       <div className="metrics">{metricRows.map(metric => <article className="metric" key={metric.label}><div><span>{metric.label}</span><metric.icon size={19}/></div>
@@ -409,6 +441,7 @@ export default function CatalogEditor({page, newRequest = 0, onViewCatalog}: {
           <label>Promoção em reais<input name="promocao" type="number" min=".01" step=".01" defaultValue={data.promocao ?? ''}/></label>
           <section className="wide">
             <h3>Variações opcionais</h3>
+            <small>Para um produto com quantidade, cor e preço fixos, deixe esta seção vazia. A loja ainda não aceita variações personalizadas em produtos disponíveis.</small>
             {variations.map((item,index)=><div className="form-grid" key={index}>
               <label>Quantidade<input type="number" min="1" max="100" required value={item.quantidade || ''}
                 onChange={e=>setVariations(values=>values.map((v,i)=>i===index?{...v,quantidade:Number(e.target.value)}:v))}/></label>
@@ -425,39 +458,57 @@ export default function CatalogEditor({page, newRequest = 0, onViewCatalog}: {
             }}>Adicionar variação</button>
           </section>
         </>}
-        <label>Par de imagens aprovado<select name="midia" value={selectedMedia} onChange={e => {setSelectedMedia(e.target.value);setDirty(true);}}>
-          <option value="">Selecione um par aprovado</option>{overview?.midias.map(m=><option key={m.id} value={m.id}>{m.principal.slice(0,12)}</option>)}
-        </select></label>
         <div className="checks">
           <label><input name="disponivel" type="checkbox" defaultChecked={data.disponivel}/> Disponível</label>
           <label><input name="destaque" type="checkbox" defaultChecked={data.destaque}/> Destaque</label>
           <label><input name="mais_vendido" type="checkbox" defaultChecked={data.mais_vendido}/> Mais vendido</label>
         </div>
       </fieldset>
-      <button className="button primary" disabled={busy}>Salvar rascunho</button>
-      {editor.id && !protectedLinks.has(editor.id) && <button type="button" className="button secondary"
-        disabled={busy || dirty || editor.versao > 0 || !editor.base} onClick={archive}>Arquivar produto</button>}
-      {editor.versao > 0 && <>
-        {unsupportedPublication && !dirty && <p role="status">A vitrine não suporta essas variações. Retire as opções ou mantenha o produto indisponível.</p>}
-        <button type="button" className="button secondary" disabled={busy || dirty || unsupportedPublication}
-          onClick={()=>void run(()=>send('publicar'))}>{data.disponivel ? 'Publicar rascunho' : 'Salvar como indisponível'}</button>
-        <button type="button" className="button secondary" disabled={busy}
-          onClick={()=>void run(()=>send('descartar'))}>Descartar rascunho</button>
-      </>}
-      <div className="upload">
-      <label>Preparar miniatura e foto principal em WebP<input type="file" disabled={busy} accept="image/jpeg,image/png,image/webp"
-        onChange={e=>prepare(e.target.files?.[0])}/></label>
-      {images.length === 2 && <div className="previews">{images.map((image,index)=><figure key={image.name}>
-        <img src={image.url} alt={index === 0 ? 'Prévia da miniatura WebP' : 'Prévia da imagem principal WebP'}/>
-        <figcaption>{index === 0 ? 'Miniatura · até 60 KiB' : 'Imagem principal · até 300 KiB'}</figcaption>
-      </figure>)}</div>}
-      {preparedPair && <>
-        <p>Prévias prontas. A miniatura respeita 60 KiB e a foto principal 300 KiB. Os arquivos só serão enviados após a confirmação abaixo.</p>
-        <button type="button" className="button secondary" disabled={busy || (!localMediaPublisher && !import.meta.env.VITE_ADMIN_STATIC_MEDIA_ENDPOINT)}
-          onClick={() => void run(publishPreparedPair)}>{localMediaPublisher ? 'Gravar arquivos somente na cópia local' : 'Publicar e registrar par de imagens'}</button>
-        {localMediaPublisher && <p>Modo local: os arquivos serão gravados em assets/catalog, mas não receberão registro de aprovação no Supabase.</p>}
-        {!localMediaPublisher && !import.meta.env.VITE_ADMIN_STATIC_MEDIA_ENDPOINT && <p>Publicação real indisponível nesta cópia: falta configurar o endpoint HTTPS seguro do publicador estático.</p>}
-      </>}
+      <section className="upload product-photo">
+        <h3>Foto do produto</h3>
+        {preparedPair ? <div className="previews">{images.map((image,index) =>
+          <figure key={index}>
+            <img src={image.url} alt={index ? 'Prévia da foto principal' : 'Prévia da miniatura'}/>
+            <figcaption>{index ? 'Foto principal' : 'Miniatura'} · WebP</figcaption>
+          </figure>)}</div> : selectedThumb ? <figure className="chosen-photo">
+            <img src={selectedThumb} alt="Foto selecionada para o produto"/>
+            <figcaption>Foto atual</figcaption>
+          </figure> : <p>{selectedMedia || editor.id ? 'A foto existente será mantida se houver uma cadastrada.' : 'Escolha uma foto do dispositivo ou da galeria.'}</p>}
+        <label>Escolher foto do dispositivo
+          <input type="file" disabled={busy} accept="image/jpeg,image/png,image/webp"
+            onChange={e=>{const file=e.target.files?.[0];e.target.value='';prepare(file);}}/>
+        </label>
+        <small>JPG, PNG ou WebP. A miniatura e a foto principal são preparadas automaticamente.</small>
+        {preparedPair && <>
+          <p>Ao salvar, inclusive como rascunho, as fotos serão enviadas para o site e vinculadas ao produto.</p>
+          <button type="button" className="button secondary" disabled={busy} onClick={()=>selectPhoto(selectedMedia)}>Cancelar troca de foto</button>
+          {localMediaPublisher && <button type="button" className="button secondary" disabled={busy}
+            onClick={()=>void run(async()=>{
+              await publishStaticPair(preparedPair.thumbnail,preparedPair.detail,{localOnly:true});
+              setMessage('Fotos gravadas apenas na cópia local.');
+            })}>Gravar apenas na cópia local</button>}
+        </>}
+        {!!overview?.midias?.length && <details>
+          <summary>Escolher da galeria ({overview.midias.length})</summary>
+          <div className="photo-options">{overview.midias.map((media,index)=>{
+            const src = productThumbnail({imagem_miniatura:thumbnailPath(media.miniatura),imagem_url:null});
+            const active = !preparedPair && selectedMedia === media.id;
+            return <button key={media.id} type="button" aria-pressed={active} disabled={busy || !src}
+              onClick={()=>selectPhoto(media.id)}>
+              <ProductThumbnail src={src}/>
+              <span>{active ? 'Selecionada' : src ? 'Foto ' + (index+1) : 'Sem prévia'}</span>
+            </button>;
+          })}</div>
+        </details>}
+      </section>
+      {(message || error) && <p className={error ? 'error' : 'notice'} role={error ? 'alert' : 'status'}>{error || message}</p>}
+      <div className="form-actions photo-actions">
+        <button type="submit" value="draft" className="button secondary" disabled={busy}>Salvar rascunho</button>
+        <button type="submit" value="publish" className="button primary" disabled={busy}>{busy ? 'Aguarde…' : 'Salvar e publicar'}</button>
+        {editor.id && !protectedLinks.has(editor.id) && <button type="button" className="button secondary"
+          disabled={busy || dirty || editor.versao > 0 || !editor.base} onClick={archive}>Arquivar produto</button>}
+        {editor.versao > 0 && <button type="button" className="button secondary" disabled={busy}
+          onClick={()=>void run(async()=>{await send('descartar');})}>Descartar rascunho</button>}
       </div>
       </form>
     </section>}
