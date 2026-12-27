@@ -1,4 +1,4 @@
-import { staticProductPhoto } from './staticProductPhoto';
+import { productPhotoUrl } from './staticProductPhoto';
 import type { CartItem, Product } from '../types';
 import { asChocolate, formatBRL, isProductId } from './catalog';
 import { canonicalProductId } from './catalogFeatures';
@@ -94,7 +94,7 @@ export function reconcileCart(items: CartSelection[], lookup: (id: string) => Pr
       const addon = candidate && asChocolate(candidate);
       const cents = priceCents(addon?.price ?? null);
       return addon && cents !== null
-        ? [{ id, name: addon.name, priceCents: cents, originalImage: staticProductPhoto(addon.originalImage) }]
+        ? [{ id, name: addon.name, priceCents: cents, originalImage: productPhotoUrl(addon.originalImage) }]
         : [];
     });
     const selection = {
@@ -104,7 +104,7 @@ export function reconcileCart(items: CartSelection[], lookup: (id: string) => Pr
     const line: CartItem = {
       ...selection, needsColor: needsColor ? true : undefined, cartKey: selectionKey(selection), productName: product.name,
       categoryLabel: product.categoryLabel, image: product.image,
-      originalImage: staticProductPhoto(product.originalImage), illustrationVariant: product.illustrationVariant,
+      originalImage: productPhotoUrl(product.originalImage), illustrationVariant: product.illustrationVariant,
       unitPriceCents: base + addons.reduce((sum, addon) => sum + addon.priceCents, 0),
     };
     const next = mergeCart(result, [line]);

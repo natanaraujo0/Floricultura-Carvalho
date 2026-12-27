@@ -1,12 +1,11 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { cpSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build, defineConfig } from 'vite';
+import { defineConfig } from 'vite';
 import { storefrontSeo } from './seo/build.ts';
-import { SUPABASE_PUBLIC_KEY, SUPABASE_URL } from './src/data/publicConfig.ts';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 
@@ -59,37 +58,6 @@ export default defineConfig({
     react(),
     tailwindcss(),
     seo.plugin,
-    {
-      name: 'build-admin-page',
-      apply: 'build',
-      async writeBundle(options) {
-        const output = resolve(root, options.dir ?? 'dist');
-        const adminOutput = resolve(output, 'admin');
-        const settings = {
-          VITE_ADMIN_SUPABASE_URL: SUPABASE_URL,
-          VITE_ADMIN_SUPABASE_PUBLISHABLE_KEY: SUPABASE_PUBLIC_KEY,
-          VITE_ADMIN_CATALOG_READ_ONLY: '0',
-          VITE_ADMIN_CATALOG_RPC: '1',
-          VITE_ADMIN_MEDIA_UPLOAD: process.env.FC_MEDIA_ENABLED === '1' ? '1' : '0',
-        };
-        const previous = Object.fromEntries(Object.keys(settings).map(key => [key, process.env[key]]));
-        try {
-          Object.assign(process.env, settings);
-          await build({
-            configFile: resolve(root, 'admin/vite.config.ts'),
-            base: '/admin/',
-            build: { outDir: adminOutput, emptyOutDir: true },
-          });
-          // Vercel cleanUrls serves the root admin.html at /admin.
-          renameSync(resolve(adminOutput, 'index.html'), resolve(output, 'admin.html'));
-        } finally {
-          for (const [key, value] of Object.entries(previous)) {
-            if (value === undefined) delete process.env[key];
-            else process.env[key] = value;
-          }
-        }
-      },
-    },
     {
       name: 'copy-catalog-assets',
       apply: 'build',

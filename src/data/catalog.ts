@@ -1,4 +1,4 @@
-import { staticProductPhoto } from './staticProductPhoto';
+import { legacyStoragePhoto, productPhotoUrl, staticProductPhoto } from './staticProductPhoto';
 import type { CategoryId, CategoryMeta, ChocolateAddon, Product } from '../types';
 import imageManifest from '../../assets/catalog-images.js?raw';
 import { SUPABASE_URL, STORE_INFO } from './publicConfig';
@@ -28,19 +28,31 @@ const variants = JSON.parse(imageManifest.match(/Object\.freeze\(([\s\S]+)\);/)?
 const assetBase = import.meta.env?.BASE_URL ?? '/';
 function productImages(raw: unknown, thumbnail: unknown) {
   if (typeof raw !== 'string') return {};
+  const localPrincipal = staticProductPhoto(raw);
+  if (localPrincipal) {
+    return {
+      originalImage: localPrincipal,
+      image: productPhotoUrl(typeof thumbnail === 'string' ? thumbnail : undefined) ?? localPrincipal,
+      detailImage: localPrincipal,
+    };
+  }
   try {
     const url = new URL(raw);
-    if (url.protocol !== 'https:' || url.username || url.password) return {};
-    const principal = staticProductPhoto(raw);
-    if (principal) return { originalImage: principal, image: typeof thumbnail === 'string' ? staticProductPhoto(thumbnail) ?? principal : principal, detailImage: principal };
+    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) return {};
     const prefix = '/storage/v1/object/public/';
-    if (url.origin === SUPABASE_URL && !url.search && url.pathname.startsWith(prefix)) {
+    if (url.origin === SUPABASE_URL && url.pathname.startsWith(prefix)) {
       const key = decodeURIComponent(url.pathname.slice(prefix.length));
       const mapped = Object.hasOwn(variants, key) ? variants[key] : undefined;
-      if (mapped) return {
-        originalImage: staticProductPhoto('/assets/catalog/' + mapped.detail),
-        image: assetBase + 'assets/catalog/' + mapped.thumb,
-        detailImage: assetBase + 'assets/catalog/' + mapped.detail,
+      if (mapped) {
+        const detail = staticProductPhoto('/assets/catalog/' + mapped.detail);
+        const thumb = staticProductPhoto('/assets/catalog/' + mapped.thumb);
+        if (detail && thumb) return { originalImage: detail, image: thumb, detailImage: detail };
+      }
+      const legacy = legacyStoragePhoto(raw);
+      if (legacy) return {
+        originalImage: legacy,
+        image: legacyStoragePhoto(typeof thumbnail === 'string' ? thumbnail : undefined) ?? legacy,
+        detailImage: legacy,
       };
     }
     return {};
@@ -48,7 +60,6 @@ function productImages(raw: unknown, thumbnail: unknown) {
     return {};
   }
 }
-
 function priceInReais(value: unknown): number | null {
   if (typeof value !== 'number' && typeof value !== 'string') return null;
   const amount = String(value).trim();

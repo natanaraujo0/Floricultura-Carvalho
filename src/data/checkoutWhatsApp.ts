@@ -1,6 +1,6 @@
 import type { CartItem, DeliveryMethod } from '../types';
 import { formatCents, lineCents, totalCents, wellFormed } from './catalogCart';
-import { staticProductPhoto } from './staticProductPhoto';
+import { productPhotoUrl } from './staticProductPhoto';
 
 export function checkoutWhatsAppMessage(items: CartItem[], customerName: string,
   deliveryMethod: DeliveryMethod, store: {name: string; address: string}) {
@@ -37,10 +37,10 @@ export function checkoutWhatsAppMessage(items: CartItem[], customerName: string,
     }
     lines.push(`   • Preço unitário: ${formatCents(item.unitPriceCents)}`);
     lines.push(`   • Total do item: ${formatCents(lineCents(item))}`);
-    const photo = staticProductPhoto(item.originalImage) ?? staticProductPhoto(item.image);
+    const photo = productPhotoUrl(item.originalImage) ?? productPhotoUrl(item.image);
     if (photo) lines.push('   • Foto: ' + photo);
     for (const addon of item.addons) {
-      const addonPhoto = staticProductPhoto(addon.originalImage);
+      const addonPhoto = productPhotoUrl(addon.originalImage);
       if (addonPhoto) lines.push(`   • Foto (${addon.name}): ${addonPhoto}`);
     }
     lines.push('');

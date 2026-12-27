@@ -1,4 +1,4 @@
-import { staticProductPhoto } from '../data/staticProductPhoto';
+import { productPhotoUrl } from '../data/staticProductPhoto';
 import { useEffect, useRef, useState, type ImgHTMLAttributes } from 'react';
 
 const placeholder = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><rect width="200" height="200" fill="#FAF8F5"/><g fill="none" stroke="#8A6838" stroke-width="3"><path d="M100 164V95m0 40q-25-28-44-15 12 23 44 22m0 3q25-30 44-16-12 22-44 23"/><path d="M100 104c-29-8-37-27-24-38 9-8 20-3 24 4 4-7 15-12 24-4 13 11 5 30-24 38Z"/></g></svg>');
@@ -33,8 +33,8 @@ interface Props extends ImgHTMLAttributes<HTMLImageElement> {
 }
 export function CatalogImage({ src, original, loading, ...props }: Props) {
   const ref = useRef<HTMLImageElement>(null);
-  const safeSource = staticProductPhoto(src) ? src : undefined;
-  const safeOriginal = staticProductPhoto(original);
+  const safeSource = productPhotoUrl(src);
+  const safeOriginal = productPhotoUrl(original);
   const [nearViewport, setNearViewport] = useState(false);
   const lazy = loading === 'lazy';
   useEffect(() => {

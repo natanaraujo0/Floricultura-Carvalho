@@ -1,10 +1,11 @@
-import { checkoutWhatsAppMessage, checkoutWhatsAppUrl } from '../data/checkoutWhatsApp';
+import { staticProductPhoto } from '../data/staticProductPhoto';
 import { useStoreProfile } from '../data/storeProfile';
+import { checkoutWhatsAppMessage, checkoutWhatsAppUrl } from '../data/checkoutWhatsApp';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CatalogImage } from './CatalogImage';
 import { Check, Copy, Minus, Plus, Trash2, X } from 'lucide-react';
 import { CartItem, DeliveryMethod } from '../types';
-import { formatCents, lineCents, totalCents } from '../data/catalogCart';
+import { formatCents, lineCents, totalCents, wellFormed } from '../data/catalogCart';
 import { StudioIllustration } from './BotanicalVisuals';
 
 interface CartDrawerProps {
@@ -78,7 +79,6 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     [items, customerName, deliveryMethod, store]
   );
   const whatsappUrl = checkoutWhatsAppUrl(store.whatsappNumber, whatsappMessage);
-
   const colorPending = items.some(item => item.needsColor);
 
   const handleCopySummary = async () => {
@@ -89,7 +89,6 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       await navigator.clipboard.writeText(whatsappMessage);
       copiedSummary = true;
     } catch {
-      // Embedded browsers may block the Clipboard API even on HTTPS.
       const previous = document.activeElement;
       const selection = document.createElement('textarea');
       selection.value = whatsappMessage;
@@ -97,7 +96,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       selection.className = 'sr-only';
       bodyRef.current?.append(selection);
       try {
-        selection.focus({preventScroll: true});
+        selection.focus({ preventScroll: true });
         selection.select();
         selection.setSelectionRange(0, whatsappMessage.length);
         copiedSummary = document.execCommand('copy');
@@ -105,13 +104,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         copiedSummary = false;
       } finally {
         selection.remove();
-        if (previous instanceof HTMLElement) previous.focus({preventScroll: true});
+        if (previous instanceof HTMLElement) previous.focus({ preventScroll: true });
       }
     }
     setCopied(copiedSummary);
     if (copiedSummary) window.setTimeout(() => setCopied(false), 2200);
   };
-
   const handleScrollToDelivery = () => {
     const container = bodyRef.current;
     const target = deliverySectionRef.current;
@@ -442,7 +440,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 <a
                   href={whatsappUrl}
                   onClick={(event) => { if (!isCartFresh()) { event.preventDefault(); onVerifyCart(); } }}
-                  referrerPolicy="no-referrer"
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#16803D] px-5 text-sm font-medium text-white transition-colors hover:bg-[#126831] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                 >
                   <svg
