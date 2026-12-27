@@ -236,14 +236,16 @@ function StoragePage() {
 export default function Panel({logout}: {logout(): void}) {
   const [page, setPage] = useState<Page>('Visão geral');
   const [open, setOpen] = useState(false);
-  const [products, setProducts] = useState(() => saved('products', initialProducts));
+  const [products, setProducts] = useState(() => integratedCatalog ? [] : saved('products', initialProducts));
   const [categories, setCategories] = useState(() => {
+    if (integratedCatalog) return [];
     const stored = saved('categories', initialCategories);
     return [...stored, ...initialCategories.filter(item =>
       (item.id === 'buques-especiais' || item.id === 'botoes') && !stored.some(category => category.id === item.id))];
   });
   const [editor, setEditor] = useState<Product | 'new'>();
   const [notice, setNotice] = useState('');
+  const [integratedNewRequest, setIntegratedNewRequest] = useState(0);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
   const [status, setStatus] = useState('');
@@ -312,10 +314,13 @@ export default function Panel({logout}: {logout(): void}) {
       <header className="top"><div><button className="icon menu" aria-label="Abrir menu" aria-expanded={open} onClick={() => setOpen(!open)}><Menu size={24}/></button><span>Administração <ChevronRight size={14}/> {page}</span></div><div className="top-actions"><span className="pill gold">{page === 'Armazenamento' ? 'Dados do navegador' : integratedCatalog ? 'Modo integrado' : 'Dados simulados'}</span><a className="button secondary" href={storeUrl} target="_blank" rel="noopener noreferrer">Ver loja <ArrowRight size={16}/></a></div></header>
       <div className="content">
         <div className="page-head"><div><p className="eyebrow">FLORICULTURA CARVALHO</p><h1>{page}</h1><p>{{'Visão geral':'Acompanhe a disponibilidade, as promoções e a organização do catálogo.',Produtos:'Gerencie os produtos e prepare as próximas alterações da vitrine.',Categorias:'Organize os produtos nas categorias da loja.',Armazenamento:'Confira o espaço ocupado e a estimativa de transferência.',Configurações:'Atualize os dados de atendimento da loja.'}[page]}</p></div>
-        {!integratedCatalog && (page === 'Visão geral' || page === 'Produtos') && <button className="button primary" onClick={() => {go('Produtos');setEditor('new');}}><Plus size={17}/> Novo produto</button>}</div>
+        {(page === 'Visão geral' || page === 'Produtos') && <button className="button primary" onClick={() => {
+          if (integratedCatalog) { setPage('Produtos'); setIntegratedNewRequest(value => value + 1); }
+          else { go('Produtos'); setEditor('new'); }
+        }}><Plus size={17}/> Novo produto</button>}</div>
         {notice && <p className="notice" role="status">{notice}</p>}
         {(page === 'Visão geral' || page === 'Produtos') && integratedCatalog &&
-          <Suspense fallback={<p role="status">Carregando catálogo…</p>}><CatalogEditor/></Suspense>}
+          <Suspense fallback={<p role="status">Carregando catálogo…</p>}><CatalogEditor page={page} newRequest={integratedNewRequest} onViewCatalog={() => setPage('Produtos')}/></Suspense>}
         {page === 'Visão geral' && !integratedCatalog && <><div className="metrics">{metrics.map(m => <article className="metric" key={m.label}><div><span>{m.label}</span><m.icon size={19}/></div><strong>{m.value}</strong><p>{m.description}</p></article>)}</div>
         <section className="panel"><div className="section-head"><div><h2>Produtos do catálogo</h2><p>Uma amostra dos itens disponíveis para edição.</p></div><button className="button secondary" onClick={() => go('Produtos')}>Ver catálogo <ArrowRight size={16}/></button></div>{productList(products.slice(0,5))}</section></>}
         {page === 'Produtos' && !integratedCatalog && (editor ? <ProductForm key={editor === 'new' ? 'new' : editor.id} product={editor === 'new' ? undefined : editor} categories={categories} createCategory={createCategory} close={() => setEditor(undefined)} save={p => {

@@ -90,16 +90,22 @@ export interface CatalogRow {
   nome: string;
   categoria: string;
   disponivel: boolean;
-  preco?: number | null;
+  preco?: number | string | null;
+  preco_promocional?: number | string | null;
   imagem_url?: string | null;
   imagem_miniatura?: string | null;
+  is_featured?: boolean;
+  is_best_seller?: boolean;
 }
 
 export async function readCatalog(signal: AbortSignal): Promise<CatalogRow[]> {
   const { data, error } = await auth?.getSession() ?? {};
   if (error || !data?.session) throw new Error('Sessão indisponível.');
   const url = new URL(origin + '/rest/v1/produtos');
-  url.search = new URLSearchParams({ select: 'id,nome,categoria,disponivel', order: 'id.asc', limit: '1000' }).toString();
+  url.search = new URLSearchParams({
+    select: 'id,nome,categoria,disponivel,preco,preco_promocional,imagem_url,imagem_miniatura,is_featured,is_best_seller',
+    order: 'id.asc', limit: '1000',
+  }).toString();
   const response = await fetch(url, {
     headers: { apikey: apiKey!, Authorization: 'Bearer ' + data.session.access_token },
     cache: 'no-store',

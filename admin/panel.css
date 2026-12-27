@@ -9,7 +9,8 @@
 
 .filters .button{align-self:end}
 
-.top-actions,.row-actions{display:flex;gap:8px;flex-wrap:wrap}.top-actions a{text-decoration:none}.storage-panels{display:grid;gap:14px}.storage-panels li strong{text-align:right}
+.top-actions,.row-actions{display:flex;gap:8px;flex-wrap:wrap}.row-actions{justify-content:flex-end}.top-actions a{text-decoration:none}.storage-panels{display:grid;gap:14px}.storage-panels li strong{text-align:right}
+@media(max-width:760px){.products .row-actions{grid-column:1/-1;justify-content:flex-start}.products .row-actions .button{grid-column:auto;grid-row:auto}}
 
 .login form label{margin-top:12px}.login form .button{margin-right:8px}
 
