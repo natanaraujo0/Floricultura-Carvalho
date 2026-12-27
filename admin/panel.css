@@ -15,3 +15,12 @@
 .login form label{margin-top:12px}.login form .button{margin-right:8px}
 
 .archived-products>li{display:block}.archived-products small{display:block;color:var(--muted);margin-top:3px}.catalog-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}.button.danger{border:1px solid #8d3c31;color:#8d3c31;background:#fff7f4}.button.danger:hover{background:#f6e5df}
+
+.archive-metric{position:relative}
+.archive-metric button{background:transparent;color:var(--green);padding:0;border:0;text-decoration:underline;cursor:pointer}
+.archive-metric button::after{content:"";position:absolute;inset:0;border-radius:15px}
+.archive-metric button:focus-visible::after{outline:3px solid var(--green)}
+@media(min-width:761px) and (max-width:1150px){
+  .products li{grid-template-columns:minmax(0,1.3fr) minmax(80px,.55fr) minmax(0,1fr)}
+  .products .row-actions{grid-column:1/-1}
+}
