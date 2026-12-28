@@ -70,6 +70,9 @@ export default function CatalogEditor({page, newRequest = 0, onViewCatalog}: {
   const [dirty, setDirty] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [original, setOriginal] = useState<string>();
+  const [photoProgress, setPhotoProgress] = useState('');
+  useEffect(() => () => { if (original) URL.revokeObjectURL(original); }, [original]);
   const [images, setImages] = useState<{name: string; url: string}[]>([]);
   const [preparedPair, setPreparedPair] = useState<{thumbnail: Blob; detail: Blob; thumbnailHash: string; detailHash: string}>();
   const [selectedMedia, setSelectedMedia] = useState('');
@@ -105,6 +108,7 @@ export default function CatalogEditor({page, newRequest = 0, onViewCatalog}: {
   useEffect(() => () => { images.forEach(image => URL.revokeObjectURL(image.url)); }, [images]);
 
   function choose(data: Editor | undefined) {
+    setOriginal(undefined);
     setEditor(data);
     setVariations(data?.dados.variacoes ?? []);
     setCategoryName('');
@@ -175,6 +179,8 @@ export default function CatalogEditor({page, newRequest = 0, onViewCatalog}: {
   }
 
   function selectPhoto(id: string) {
+    setOriginal(undefined);
+    setError('');
     setSelectedMedia(id);
     setPreparedPair(undefined);
     setImages([]);
@@ -199,7 +205,7 @@ export default function CatalogEditor({page, newRequest = 0, onViewCatalog}: {
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!editor) return;
+    if (!editor || original) return;
     const publish = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'publish';
     const data = new FormData(event.currentTarget);
     const category = String(data.get('categoria') ?? '');
@@ -278,26 +284,33 @@ export default function CatalogEditor({page, newRequest = 0, onViewCatalog}: {
     });
   }
   function prepare(file?: File) {
-    if (!file) return;
+    if (!file || inFlight.current) return;
+    setOriginal(file.size <= 35 * 1024 * 1024 && ['image/jpeg','image/png','image/webp'].includes(file.type)
+      ? URL.createObjectURL(file) : undefined);
     setPreparedPair(undefined);
     setImages([]);
     void run(async () => {
-      const { prepareImageReview } = await import('../src/admin/imageOptimization');
-      const review = await prepareImageReview(file);
+      setPhotoProgress('Abrindo a foto…');
       try {
-        const { thumbnail, detail } = review.confirm();
-        const [thumbnailHash, detailHash] = await Promise.all([hashPhoto(thumbnail), hashPhoto(detail)]);
-        const variants = [{image:thumbnail,name:webpFile(thumbnailHash)}, {image:detail,name:webpFile(detailHash)}];
-        const hash = detailHash;
+        const { preparePhoto } = await import('./preparePhoto');
+        const review = await preparePhoto(file, setPhotoProgress);
         try {
-          if (!await getPhoto(hash)) await putPhoto({ hash, thumb: thumbnail, main: detail });
-        } catch { setMessage('Sem espaço para cópia local. Você ainda pode salvar a foto neste formulário.'); }
-        if (!mounted.current) return;
-        setPreparedPair({thumbnail, detail, thumbnailHash, detailHash});
-        setImages(variants.map(({image,name}) => ({name,url:URL.createObjectURL(image)})));
+          setPhotoProgress('Finalizando as imagens…');
+          const { thumbnail, detail } = review.confirm();
+          const [thumbnailHash, detailHash] = await Promise.all([hashPhoto(thumbnail), hashPhoto(detail)]);
+          const variants = [{image:thumbnail,name:webpFile(thumbnailHash)}, {image:detail,name:webpFile(detailHash)}];
+          const hash = detailHash;
+          try {
+            if (!await getPhoto(hash)) await putPhoto({ hash, thumb: thumbnail, main: detail });
+          } catch { setMessage('Sem espaço para cópia local. Você ainda pode salvar a foto neste formulário.'); }
+          if (!mounted.current) return;
+          setOriginal(undefined);
+          setPreparedPair({thumbnail, detail, thumbnailHash, detailHash});
+          setImages(variants.map(({image,name}) => ({name,url:URL.createObjectURL(image)})));
 
-        setDirty(true);
-      } finally { review.dispose(); }
+          setDirty(true);
+        } finally { review.dispose(); }
+      } finally { setPhotoProgress(''); }
     });
   }
 
@@ -466,7 +479,11 @@ export default function CatalogEditor({page, newRequest = 0, onViewCatalog}: {
       </fieldset>
       <section className="upload product-photo">
         <h3>Foto do produto</h3>
-        {preparedPair ? <div className="previews">{images.map((image,index) =>
+        {photoProgress && <p role="status">{photoProgress}</p>}
+        {original ? <figure className="chosen-photo">
+          <img src={original} alt="Prévia da foto escolhida"/>
+          <figcaption>{photoProgress ? 'Foto escolhida' : 'Foto sem conversão. Escolha outra ou cancele a troca.'}</figcaption>
+        </figure> : preparedPair ? <div className="previews">{images.map((image,index) =>
           <figure key={index}>
             <img src={image.url} alt={index ? 'Prévia da foto principal' : 'Prévia da miniatura'}/>
             <figcaption>{index ? 'Foto principal' : 'Miniatura'} · WebP</figcaption>
@@ -479,6 +496,8 @@ export default function CatalogEditor({page, newRequest = 0, onViewCatalog}: {
             onChange={e=>{const file=e.target.files?.[0];e.target.value='';prepare(file);}}/>
         </label>
         <small>JPG, PNG ou WebP. A miniatura e a foto principal são preparadas automaticamente.</small>
+        {original && !busy && <button type="button" className="button secondary"
+          onClick={()=>selectPhoto(selectedMedia)}>Cancelar troca de foto</button>}
         {preparedPair && <>
           <p>Ao salvar, inclusive como rascunho, as fotos serão enviadas para o site e vinculadas ao produto.</p>
           <button type="button" className="button secondary" disabled={busy} onClick={()=>selectPhoto(selectedMedia)}>Cancelar troca de foto</button>
@@ -492,7 +511,7 @@ export default function CatalogEditor({page, newRequest = 0, onViewCatalog}: {
           <summary>Escolher da galeria ({overview.midias.length})</summary>
           <div className="photo-options">{overview.midias.map((media,index)=>{
             const src = productThumbnail({imagem_miniatura:thumbnailPath(media.miniatura),imagem_url:null});
-            const active = !preparedPair && selectedMedia === media.id;
+            const active = !original && !preparedPair && selectedMedia === media.id;
             return <button key={media.id} type="button" aria-pressed={active} disabled={busy || !src}
               onClick={()=>selectPhoto(media.id)}>
               <ProductThumbnail src={src}/>
@@ -503,8 +522,8 @@ export default function CatalogEditor({page, newRequest = 0, onViewCatalog}: {
       </section>
       {(message || error) && <p className={error ? 'error' : 'notice'} role={error ? 'alert' : 'status'}>{error || message}</p>}
       <div className="form-actions photo-actions">
-        <button type="submit" value="draft" className="button secondary" disabled={busy}>Salvar rascunho</button>
-        <button type="submit" value="publish" className="button primary" disabled={busy}>{busy ? 'Aguarde…' : 'Salvar e publicar'}</button>
+        <button type="submit" value="draft" className="button secondary" disabled={busy || !!original}>Salvar rascunho</button>
+        <button type="submit" value="publish" className="button primary" disabled={busy || !!original}>{busy ? 'Aguarde…' : 'Salvar e publicar'}</button>
         {editor.id && !protectedLinks.has(editor.id) && <button type="button" className="button secondary"
           disabled={busy || dirty || editor.versao > 0 || !editor.base} onClick={archive}>Arquivar produto</button>}
         {editor.versao > 0 && <button type="button" className="button secondary" disabled={busy}
