@@ -259,7 +259,7 @@
   "rewrites": [
     {
       "source": "/assets/catalog/:hash([a-f0-9]{64}).webp",
-      "destination": "https://fqfdqqbjqmteiteywdpf.supabase.co/storage/v1/object/public/fc-fotos-catalogo/:hash.webp"
+      "destination": "/api/catalog-photo?hash=:hash"
     }
   ],
   "cleanUrls": true,
