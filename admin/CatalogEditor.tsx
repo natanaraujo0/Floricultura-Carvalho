@@ -3,6 +3,7 @@ import { Archive, ArrowDownUp, ArrowLeft, ArrowRight, Box, PackageCheck, Search,
 import { ROSE_TIERS } from '../src/data/flowerRules';
 import { catalogAdminRpc, readCatalog, type CatalogRow } from './auth';
 import { clean, money, hashPhoto, getPhoto, putPhoto } from './model';
+import { PhotoGallery, galleryImage } from './PhotoGallery';
 import { approvePhoto, thumbnailPath } from './productPhoto';
 import { publishStaticPair } from './mediaPublication';
 import { ArchivedProducts, type ArchivedProduct } from './ArchivedProducts';
@@ -75,6 +76,7 @@ export default function CatalogEditor({page, newRequest = 0, onViewCatalog}: {
   useEffect(() => () => { if (original) URL.revokeObjectURL(original); }, [original]);
   const [images, setImages] = useState<{name: string; url: string}[]>([]);
   const [preparedPair, setPreparedPair] = useState<{thumbnail: Blob; detail: Blob; thumbnailHash: string; detailHash: string}>();
+  const photoSection = useRef<HTMLElement>(null);
   const [selectedMedia, setSelectedMedia] = useState('');
   const [variations, setVariations] = useState<Variation[]>([]);
   const [categoryName, setCategoryName] = useState('');
@@ -346,7 +348,7 @@ export default function CatalogEditor({page, newRequest = 0, onViewCatalog}: {
     };
   });
   const currentProduct = editor?.id ? products.find(p => p.id === editor.id) : undefined;
-  const selectedThumb = productThumbnail({imagem_miniatura:thumbnailPath(mediaById.get(selectedMedia)?.miniatura),imagem_url:null})
+  const selectedThumb = galleryImage(mediaById.get(selectedMedia), true)
     ?? (currentProduct && selectedMedia === data?.midia_id ? productThumbnail(currentProduct) : undefined);
   const matchingProducts = products.filter(p => clean(p.nome).includes(clean(filter)) &&
     (!categoryFilter || p.categoria === categoryFilter) &&
@@ -477,7 +479,7 @@ export default function CatalogEditor({page, newRequest = 0, onViewCatalog}: {
           <label><input name="mais_vendido" type="checkbox" defaultChecked={data.mais_vendido}/> Mais vendido</label>
         </div>
       </fieldset>
-      <section className="upload product-photo">
+      <section ref={photoSection} className="upload product-photo">
         <h3>Foto do produto</h3>
         {photoProgress && <p role="status">{photoProgress}</p>}
         {original ? <figure className="chosen-photo">
@@ -491,7 +493,7 @@ export default function CatalogEditor({page, newRequest = 0, onViewCatalog}: {
             <img src={selectedThumb} alt="Foto selecionada para o produto"/>
             <figcaption>Foto atual</figcaption>
           </figure> : <p>{selectedMedia || editor.id ? 'A foto existente será mantida se houver uma cadastrada.' : 'Escolha uma foto do dispositivo ou da galeria.'}</p>}
-        <label>Escolher foto do dispositivo
+        <label>Escolher foto deste dispositivo
           <input type="file" disabled={busy} accept="image/jpeg,image/png,image/webp"
             onChange={e=>{const file=e.target.files?.[0];e.target.value='';prepare(file);}}/>
         </label>
@@ -507,18 +509,12 @@ export default function CatalogEditor({page, newRequest = 0, onViewCatalog}: {
               setMessage('Fotos gravadas apenas na cópia local.');
             })}>Gravar apenas na cópia local</button>}
         </>}
-        {!!overview?.midias?.length && <details>
-          <summary>Escolher da galeria ({overview.midias.length})</summary>
-          <div className="photo-options">{overview.midias.map((media,index)=>{
-            const src = productThumbnail({imagem_miniatura:thumbnailPath(media.miniatura),imagem_url:null});
-            const active = !original && !preparedPair && selectedMedia === media.id;
-            return <button key={media.id} type="button" aria-pressed={active} disabled={busy || !src}
-              onClick={()=>selectPhoto(media.id)}>
-              <ProductThumbnail src={src}/>
-              <span>{active ? 'Selecionada' : src ? 'Foto ' + (index+1) : 'Sem prévia'}</span>
-            </button>;
-          })}</div>
-        </details>}
+        <PhotoGallery photos={overview?.midias} selected={original || preparedPair ? undefined : selectedMedia}
+          busy={busy} onChoose={id=>{
+            selectPhoto(id);
+            setMessage('Foto da galeria selecionada. Salve para confirmar a troca.');
+            photoSection.current?.scrollIntoView({block:'start'});
+          }}/>
       </section>
       {(message || error) && <p className={error ? 'error' : 'notice'} role={error ? 'alert' : 'status'}>{error || message}</p>}
       <div className="form-actions photo-actions">
